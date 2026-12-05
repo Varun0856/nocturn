@@ -51,6 +51,7 @@ const (
 	defaultTimeout   = 10 * time.Second
 	defaultMaxOutput = 1 << 20 // 1 MiB
 	maxStderr        = 4 << 10 // 4 KiB is plenty for an error message
+	waitDelay        = 2 * time.Second
 )
 
 // SafeRunner runs only commands the classifier marks as Read.
@@ -79,20 +80,56 @@ func (r SafeRunner) Run(ctx context.Context, command string) (string, error) {
 		return "", err
 	}
 
-	timeout := r.Timeout
+	return runCommand(ctx, command, r.Timeout, r.MaxOutput)
+}
+
+func (r SafeRunner) record(command string, res safety.Result, decision string) error {
+	if r.Audit == nil {
+		return nil
+	}
+	return r.Audit.Record(audit.Entry{
+		Command:  command,
+		Level:    res.Level.String(),
+		Reason:   res.Reason,
+		Decision: decision,
+	})
+}
+
+// ExecRunner runs any command without classifying it. It exists for the
+// engine, which calls it only after a human has approved the exact command
+// line. Collectors must never hold an ExecRunner: they use SafeRunner.
+type ExecRunner struct {
+	Timeout   time.Duration // per command; 0 means 10s
+	MaxOutput int           // bytes of stdout kept; 0 means 1 MiB
+}
+
+// Run starts command directly (no shell) and returns its stdout.
+func (r ExecRunner) Run(ctx context.Context, command string) (string, error) {
+	return runCommand(ctx, command, r.Timeout, r.MaxOutput)
+}
+
+// runCommand is the one place that starts processes. Zero timeout and
+// maxOut fall back to the package defaults.
+func runCommand(ctx context.Context, command string, timeout time.Duration, maxOut int) (string, error) {
+	fields := strings.Fields(command)
+	if len(fields) == 0 {
+		return "", errors.New("run: empty command")
+	}
 	if timeout <= 0 {
 		timeout = defaultTimeout
 	}
-	maxOut := r.MaxOutput
 	if maxOut <= 0 {
 		maxOut = defaultMaxOutput
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	fields := strings.Fields(command)
+	// Callers have already classified the command or obtained approval.
 	cmd := exec.CommandContext(ctx, fields[0], fields[1:]...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C") // stable, English output to parse
+	// Without WaitDelay, a child that leaves a grandchild holding the output
+	// pipe open would make Run block long after the timeout killed the child.
+	cmd.WaitDelay = waitDelay
 	stdout := &limitWriter{max: maxOut}
 	stderr := &limitWriter{max: maxStderr}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
@@ -108,18 +145,6 @@ func (r SafeRunner) Run(ctx context.Context, command string) (string, error) {
 		return "", fmt.Errorf("run %q: %w (limit %d bytes)", command, ErrOutputTooLarge, maxOut)
 	}
 	return stdout.buf.String(), nil
-}
-
-func (r SafeRunner) record(command string, res safety.Result, decision string) error {
-	if r.Audit == nil {
-		return nil
-	}
-	return r.Audit.Record(audit.Entry{
-		Command:  command,
-		Level:    res.Level.String(),
-		Reason:   res.Reason,
-		Decision: decision,
-	})
 }
 
 // limitWriter keeps at most max bytes and silently drops the rest.

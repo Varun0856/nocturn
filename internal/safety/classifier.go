@@ -57,15 +57,22 @@ var dockerLevels = map[string]Level{
 }
 
 var systemctlLevels = map[string]Level{
-	"status": Read, "is-active": Read, "is-enabled": Read, "is-failed": Read, "list-units": Read, "list-unit-files": Read, "show": Read, "cat": Read, "start": Write, "stop": Write, "restart": Write, "reload": Write, "enable": Write, "disable": Write, "daemon-related": Write, "mask": Destructive, "kill": Destructive, "poweroff": Destructive, "reboot": Destructive, "halt": Destructive,
+	"status": Read, "is-active": Read, "is-enabled": Read, "is-failed": Read, "list-units": Read, "list-unit-files": Read, "show": Read, "cat": Read, "start": Write, "stop": Write, "restart": Write, "reload": Write, "enable": Write, "disable": Write, "daemon-reload": Write, "mask": Destructive, "kill": Destructive, "poweroff": Destructive, "reboot": Destructive, "halt": Destructive,
 }
 
 var journalctlSafeFlags = map[string]bool{
 	"-u": true, "--unit": true, "-n": true, "--lines": true, "-f": true, "--follow": true, "-p": true, "--priority": true, "-b": true, "--boot": true, "-r": true, "--reverse": true, "-o": true, "--output": true, "-s": true, "--since": true, "-U": true, "--until": true, "-k": true, "--dmesg": true, "--no-pager": true, "-g": true, "--grep": true, "-x": true, "-e": true,
 }
 
+// HasShellSyntax reports whether command contains quotes, operators or other
+// characters a shell would interpret. nocturn never starts a shell, so a
+// command like that would not do what it appears to do when read by a human.
+func HasShellSyntax(command string) bool {
+	return strings.ContainsAny(command, shellMeta)
+}
+
 func Classify(command string) Result {
-	if strings.ContainsAny(command, shellMeta) {
+	if HasShellSyntax(command) {
 		return Result{Unknown, "contains shell operators or quoting; cannot verify safely"}
 	}
 

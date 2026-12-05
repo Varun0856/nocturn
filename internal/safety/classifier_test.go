@@ -37,6 +37,7 @@ func TestClassify(t *testing.T) {
 		{"systemctl status", "systemctl status nginx", Read},
 		{"systemctl restart", "systemctl restart nginx", Write},
 		{"systemctl mask", "systemctl mask nginx", Destructive},
+		{"systemctl daemon-reload", "systemctl daemon-reload", Write},
 		{"systemctl global flag first", "systemctl --user status x", Unknown},
 
 		// journalctl uses a flag allowlist, so abbreviations cannot sneak through.
@@ -111,6 +112,27 @@ func TestLevelString(t *testing.T) {
 	for level, want := range tests {
 		if got := level.String(); got != want {
 			t.Errorf("Level(%d).String() = %q, want %q", level, got, want)
+		}
+	}
+}
+
+func TestHasShellSyntax(t *testing.T) {
+	tests := []struct {
+		command string
+		want    bool
+	}{
+		{"ls -la", false},
+		{"docker restart api", false},
+		{"ls | wc -l", true},
+		{"echo $HOME", true},
+		{"cat \"a b\"", true},
+		{"rm x; rm y", true},
+		{"echo `id`", true},
+		{"ls\nrm x", true},
+	}
+	for _, tt := range tests {
+		if got := HasShellSyntax(tt.command); got != tt.want {
+			t.Errorf("HasShellSyntax(%q) = %v, want %v", tt.command, got, tt.want)
 		}
 	}
 }
