@@ -18,13 +18,13 @@ const appName = "nocturn"
 var version = "dev"
 
 func main() {
-	if err := run(os.Args[1:], os.Stdout); err != nil {
+	if err := run(os.Args[1:], os.Stdin, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
 }
 
-func run(args []string, out io.Writer) error {
+func run(args []string, in io.Reader, out io.Writer) error {
 	if len(args) == 0 {
 		fmt.Fprintln(out, appName, version)
 		return nil
@@ -35,8 +35,12 @@ func run(args []string, out io.Writer) error {
 		return nil
 	case "status":
 		return status(out)
+	case "exec":
+		return execCommand(context.Background(), args[1:], in, out)
+	case "audit":
+		return auditCommand(args[1:], out)
 	default:
-		return fmt.Errorf("unknown command %q (try: status, version)", args[0])
+		return fmt.Errorf("unknown command %q (try: status, exec, audit, version)", args[0])
 	}
 }
 
