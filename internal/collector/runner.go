@@ -80,7 +80,7 @@ func (r SafeRunner) Run(ctx context.Context, command string) (string, error) {
 		return "", err
 	}
 
-	return runCommand(ctx, command, r.Timeout, r.MaxOutput)
+	return runCommand(ctx, command, r.Timeout, r.MaxOutput, false)
 }
 
 func (r SafeRunner) record(command string, res safety.Result, decision string) error {
@@ -98,19 +98,23 @@ func (r SafeRunner) record(command string, res safety.Result, decision string) e
 // ExecRunner runs any command without classifying it. It exists for the
 // engine, which calls it only after a human has approved the exact command
 // line. Collectors must never hold an ExecRunner: they use SafeRunner.
+//
+// A person reads its output, so stdout and stderr are returned together, in
+// order. Many tools, `docker logs` among them, print their useful text to
+// stderr.
 type ExecRunner struct {
 	Timeout   time.Duration // per command; 0 means 10s
-	MaxOutput int           // bytes of stdout kept; 0 means 1 MiB
+	MaxOutput int           // bytes kept; 0 means 1 MiB
 }
 
-// Run starts command directly (no shell) and returns its stdout.
+// Run starts command directly (no shell) and returns its output.
 func (r ExecRunner) Run(ctx context.Context, command string) (string, error) {
-	return runCommand(ctx, command, r.Timeout, r.MaxOutput)
+	return runCommand(ctx, command, r.Timeout, r.MaxOutput, true)
 }
 
 // runCommand is the one place that starts processes. Zero timeout and
 // maxOut fall back to the package defaults.
-func runCommand(ctx context.Context, command string, timeout time.Duration, maxOut int) (string, error) {
+func runCommand(ctx context.Context, command string, timeout time.Duration, maxOut int, mergeStderr bool) (string, error) {
 	fields := strings.Fields(command)
 	if len(fields) == 0 {
 		return "", errors.New("run: empty command")
@@ -133,12 +137,22 @@ func runCommand(ctx context.Context, command string, timeout time.Duration, maxO
 	stdout := &limitWriter{max: maxOut}
 	stderr := &limitWriter{max: maxStderr}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
+	if mergeStderr {
+		// The same writer for both, so Go copies the two streams in order.
+		cmd.Stderr = stdout
+	}
 
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
 			return "", fmt.Errorf("run %q: %w", command, ctx.Err())
 		}
 		msg := strings.TrimSpace(stderr.buf.String())
+		if mergeStderr {
+			msg = strings.TrimSpace(stdout.buf.String())
+			if len(msg) > maxStderr {
+				msg = msg[len(msg)-maxStderr:]
+			}
+		}
 		return "", fmt.Errorf("run %q: %w: %s", command, err, msg)
 	}
 	if stdout.truncated {

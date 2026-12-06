@@ -2,12 +2,12 @@ package collector
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -93,12 +93,9 @@ func (s *SystemCollector) Collect(_ context.Context) (SystemStats, error) {
 		return st, err
 	}
 
-	var fs syscall.Statfs_t
-	if err := syscall.Statfs(s.DiskPath, &fs); err != nil {
-		return st, fmt.Errorf("disk: statfs %s: %w", s.DiskPath, err)
+	if st.DiskTotal, st.DiskFree, err = diskUsage(s.DiskPath); err != nil {
+		return st, err
 	}
-	st.DiskTotal = fs.Blocks * uint64(fs.Bsize)
-	st.DiskFree = fs.Bavail * uint64(fs.Bsize)
 	return st, nil
 }
 
@@ -113,6 +110,9 @@ func (s *SystemCollector) CPUSample() (CPUSample, error) {
 
 func (s *SystemCollector) read(name string) (string, error) {
 	b, err := os.ReadFile(filepath.Join(s.ProcDir, name))
+	if errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("system: %w (needs Linux): %w", ErrUnavailable, err)
+	}
 	if err != nil {
 		return "", fmt.Errorf("system: %w", err)
 	}

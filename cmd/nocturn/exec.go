@@ -18,6 +18,30 @@ import (
 // a while, so this is longer than the collectors' 10 seconds.
 const execTimeout = 60 * time.Second
 
+// newEngine builds the approval-gated executor: terminal approval, the real
+// audit log, and a runner that may run any approved command. The caller must
+// close the returned Closer when done.
+func newEngine(in io.Reader, out io.Writer) (*engine.Executor, io.Closer, error) {
+	path, err := config.AuditPath()
+	if err != nil {
+		return nil, nil, err
+	}
+	log, err := audit.Open(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	eng, err := engine.New(
+		collector.ExecRunner{Timeout: execTimeout},
+		newTerminalApprover(in, out),
+		log,
+	)
+	if err != nil {
+		log.Close()
+		return nil, nil, err
+	}
+	return eng, log, nil
+}
+
 // execCommand runs one command line through the engine: classified,
 // approved by the person at the terminal if needed, audited, then run.
 func execCommand(ctx context.Context, args []string, in io.Reader, out io.Writer) error {
@@ -33,24 +57,11 @@ func execCommand(ctx context.Context, args []string, in io.Reader, out io.Writer
 		}
 	}
 
-	path, err := config.AuditPath()
+	eng, closer, err := newEngine(in, out)
 	if err != nil {
 		return err
 	}
-	log, err := audit.Open(path)
-	if err != nil {
-		return err
-	}
-	defer log.Close()
-
-	eng, err := engine.New(
-		collector.ExecRunner{Timeout: execTimeout},
-		newTerminalApprover(in, out),
-		log,
-	)
-	if err != nil {
-		return err
-	}
+	defer closer.Close()
 
 	stdout, err := eng.Execute(ctx, strings.Join(args, " "), "run by you from the command line")
 	fmt.Fprint(out, stdout) // show output even if the command then failed

@@ -106,6 +106,9 @@ func Classify(command string) Result {
 	}
 
 	if readOnlyBinaries[base] {
+		if path, found := sensitiveArg(args); found {
+			return Result{Unknown, base + " would read a sensitive file (" + path + ")"}
+		}
 		return Result{Read, base + " only reads state"}
 	}
 	return Result{Unknown, base + " is not in the known-command list"}

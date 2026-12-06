@@ -11,6 +11,7 @@ explains incidents and never runs a command without your approval. Written in Go
 ```
 nocturn status            # one snapshot: load, CPU, memory, disk, Docker, systemd
 nocturn doctor            # find problems and show the logs behind them
+nocturn explain           # ask a local model what is wrong; run its suggestions with your approval
 nocturn exec <command>    # run a command through the approval engine
 nocturn audit verify      # check the audit log has not been tampered with
 nocturn version
@@ -32,6 +33,24 @@ Every command goes through the same path:
 
 The audit log detects tampering; it does not prevent it. See
 `internal/audit` for the details.
+
+## Using the AI
+
+`nocturn explain` talks to a model on your own machine through
+[Ollama](https://ollama.com). Nothing is sent to the cloud.
+
+```
+export NOCTURN_LLM_MODEL=<a model from `ollama list`>
+nocturn explain
+```
+
+- Secrets in logs (passwords, tokens, keys, credentials in URLs) are masked
+  before the model sees them. This is best effort, so check what you share.
+- A server that is not on this machine is refused unless you set
+  `NOCTURN_LLM_ALLOW_REMOTE=true`.
+- Log text is treated as untrusted. The model's suggestions are only
+  suggestions: running one goes through the same classify, approve and audit
+  path as every other command.
 
 ## Build and test
 
@@ -55,6 +74,9 @@ internal/collector system, Docker and systemd data, plus the command runners
 internal/engine    approval-gated command execution
 internal/config    where files are stored
 internal/detector  turns snapshots into prioritised findings
+internal/redact    masks secrets and control characters
+internal/llm       talks to the language model (Ollama)
+internal/advisor   builds prompts and checks the model's answers
 ```
 
 ## License
