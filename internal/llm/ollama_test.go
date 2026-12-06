@@ -110,12 +110,43 @@ func TestChatServerDown(t *testing.T) {
 }
 
 func TestChatHonoursContext(t *testing.T) {
-	url := chatServer(t, func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	started := make(chan struct{})
+
+	url := chatServer(t, func(w http.ResponseWriter, r *http.Request) {
+		close(started)
+
+		// Simulate a server that takes too long to respond.
+		time.Sleep(500 * time.Millisecond)
+
+		w.Write([]byte(`{"message":{"role":"assistant","content":"hello"}}`))
+	})
+
+	ctx, cancel := context.WithTimeout(
+		context.Background(),
+		50*time.Millisecond,
+	)
 	defer cancel()
 
-	if _, err := client(t, url).Chat(ctx, req(false)); err == nil {
-		t.Fatal("expected an error when the context expires")
+	done := make(chan error, 1)
+
+	go func() {
+		_, err := client(t, url).Chat(ctx, req(false))
+		done <- err
+	}()
+
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("server did not receive request")
+	}
+
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("expected an error when context expires")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Chat did not return after context cancellation")
 	}
 }
 
