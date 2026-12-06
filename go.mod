@@ -2,8 +2,9 @@ module github.com/Varun0856/nocturn
 
 go 1.26.11
 
+require charm.land/bubbletea/v2 v2.2.0
+
 require (
-	charm.land/bubbletea/v2 v2.2.0 // indirect
 	github.com/charmbracelet/colorprofile v0.4.3 // indirect
 	github.com/charmbracelet/ultraviolet v0.0.0-20261008173134-6b8d4baf91b4 // indirect
 	github.com/charmbracelet/x/ansi v0.12.0 // indirect
