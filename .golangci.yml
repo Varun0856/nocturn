@@ -1,0 +1,31 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - errorlint
+    - gosec
+    - misspell
+    - unconvert
+  exclusions:
+    presets:
+      - comments
+      - std-error-handling
+    rules:
+      # Tests write fixtures and ignore errors on purpose.
+      - path: _test\.go
+        linters: [errcheck, gosec]
+      # We run commands deliberately. The classifier and the approval step
+      # are what guard them; see docs/ARCHITECTURE.md.
+      - linters: [gosec]
+        text: "G204"
+      # Paths come from our own configuration, not from remote input.
+      - linters: [gosec]
+        text: "G304"
+      # These two files convert OS integer types that are safe by construction.
+      - path: (disk_unix|lock_unix)\.go
+        linters: [gosec]

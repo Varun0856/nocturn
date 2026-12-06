@@ -36,7 +36,12 @@ func newEngineWith(approver engine.Approver) (*engine.Executor, io.Closer, error
 	}
 	eng, err := engine.New(collector.ExecRunner{Timeout: execTimeout}, approver, log)
 	if err != nil {
-		log.Close()
+		if closeErr := log.Close(); closeErr != nil {
+			return nil, nil, errors.Join(
+				err,
+				fmt.Errorf("close audit log: %w", closeErr),
+			)
+		}
 		return nil, nil, err
 	}
 	return eng, log, nil
@@ -44,7 +49,7 @@ func newEngineWith(approver engine.Approver) (*engine.Executor, io.Closer, error
 
 // execCommand runs one command line through the engine: classified,
 // approved by the person at the terminal if needed, audited, then run.
-func execCommand(ctx context.Context, args []string, in io.Reader, out io.Writer) error {
+func execCommand(ctx context.Context, args []string, in io.Reader, out io.Writer) (retErr error) {
 	if len(args) == 0 {
 		return errors.New("usage: nocturn exec <command> [args...]")
 	}
@@ -61,7 +66,11 @@ func execCommand(ctx context.Context, args []string, in io.Reader, out io.Writer
 	if err != nil {
 		return err
 	}
-	defer closer.Close()
+	defer func() {
+		if err := closer.Close(); err != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("close audit log: %w", err))
+		}
+	}()
 
 	stdout, err := eng.Execute(ctx, strings.Join(args, " "), "run by you from the command line")
 	fmt.Fprint(out, stdout) // show output even if the command then failed

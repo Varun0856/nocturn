@@ -1,7 +1,7 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: build test vet fmt check run explain dashboard clean
+.PHONY: build test vet fmt check lint fuzz cover install run explain dashboard clean
 
 build:
 	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/nocturn ./cmd/nocturn
@@ -20,6 +20,23 @@ check:
 	@test -z "$$(gofmt -l .)" || (gofmt -d . && exit 1)
 	go vet ./...
 	go test -race -cover ./...
+
+lint:
+	golangci-lint run
+
+# Explore the fuzz targets for 30 seconds each. If one finds a failing input
+# it saves it under testdata/fuzz: commit that file so it stays a regression test.
+fuzz:
+	go test ./internal/safety -run '^$$' -fuzz FuzzClassify -fuzztime 30s
+	go test ./internal/redact -run '^$$' -fuzz FuzzSecrets -fuzztime 30s
+	go test ./internal/redact -run '^$$' -fuzz FuzzControls -fuzztime 30s
+
+cover:
+	go test -race -coverprofile=coverage.out ./...
+	go tool cover -func=coverage.out | tail -n 1
+
+install:
+	go install -trimpath -ldflags "$(LDFLAGS)" ./cmd/nocturn
 
 run:
 	go run ./cmd/nocturn status

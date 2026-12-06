@@ -499,7 +499,7 @@ func TestApprovalStrictLevelsNeedTheWordYes(t *testing.T) {
 
 			m, _ = send(m, press("e"))
 			m, _ = send(m, press("s"))
-			m, _ = send(m, press("enter"))
+			_, _ = send(m, press("enter"))
 			if got, ok := answered(reply); !ok || !got {
 				t.Fatalf("typing yes then Enter should approve; got %v (given %v)", got, ok)
 			}

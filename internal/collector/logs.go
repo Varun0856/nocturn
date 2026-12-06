@@ -96,7 +96,7 @@ func (j *JournalLogs) Logs(ctx context.Context, unit string, lines int) (string,
 // together, using the Docker API. The `docker logs` command is avoided
 // because it sends the container's stderr to its own stderr, which the
 // Runner does not capture.
-func (d *DockerCollector) Logs(ctx context.Context, name string, lines int) (string, error) {
+func (d *DockerCollector) Logs(ctx context.Context, name string, lines int) (result string, retErr error) {
 	lines, err := checkLogRequest(name, lines)
 	if err != nil {
 		return "", err
@@ -117,9 +117,17 @@ func (d *DockerCollector) Logs(ctx context.Context, name string, lines int) (str
 		Config struct{ Tty bool }
 	}
 	err = json.NewDecoder(io.LimitReader(resp.Body, 10<<20)).Decode(&info)
-	resp.Body.Close()
+	closeErr := resp.Body.Close()
+
 	if err != nil {
-		return "", fmt.Errorf("docker: decode container info: %w", err)
+		return "", errors.Join(
+			fmt.Errorf("docker: decode container info: %w", err),
+			wrapCloseError(closeErr),
+		)
+	}
+
+	if closeErr != nil {
+		return "", fmt.Errorf("docker: close container info response: %w", closeErr)
 	}
 
 	query := url.Values{
@@ -131,7 +139,14 @@ func (d *DockerCollector) Logs(ctx context.Context, name string, lines int) (str
 	if err != nil {
 		return "", err
 	}
-	defer resp.Body.Close()
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			retErr = errors.Join(
+				retErr,
+				fmt.Errorf("docker: close logs response: %w", err),
+			)
+		}
+	}()
 
 	var text string
 	if info.Config.Tty {
@@ -159,12 +174,28 @@ func (d *DockerCollector) get(ctx context.Context, path string) (*http.Response,
 	switch resp.StatusCode {
 	case http.StatusOK:
 		return resp, nil
+
 	case http.StatusNotFound:
-		resp.Body.Close()
-		return nil, errors.New("docker: no such container")
+		closeErr := resp.Body.Close()
+		err := errors.New("docker: no such container")
+		if closeErr != nil {
+			return nil, errors.Join(
+				err,
+				fmt.Errorf("docker: close response body: %w", closeErr),
+			)
+		}
+		return nil, err
+
 	default:
-		resp.Body.Close()
-		return nil, fmt.Errorf("docker: unexpected response %s", resp.Status)
+		statusErr := fmt.Errorf("docker: unexpected response %s", resp.Status)
+		closeErr := resp.Body.Close()
+		if closeErr != nil {
+			return nil, errors.Join(
+				statusErr,
+				fmt.Errorf("docker: close response body: %w", closeErr),
+			)
+		}
+		return nil, statusErr
 	}
 }
 
@@ -203,4 +234,11 @@ func demuxDockerLogs(r io.Reader, limit int) (string, error) {
 			return "", fmt.Errorf("docker: read log frame: %w", err)
 		}
 	}
+}
+
+func wrapCloseError(err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("docker: close response body: %w", err)
 }

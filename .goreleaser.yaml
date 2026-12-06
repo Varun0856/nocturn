@@ -1,0 +1,48 @@
+version: 2
+project_name: nocturn
+
+before:
+  hooks:
+    - go mod tidy
+    - go test ./...
+
+builds:
+  - id: nocturn
+    main: ./cmd/nocturn
+    binary: nocturn
+    env:
+      - CGO_ENABLED=0
+    goos: [linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X main.version={{.Version}}
+
+archives:
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+      - CHANGELOG.md
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+
+nfpms:
+  - id: packages
+    package_name: nocturn
+    homepage: https://github.com/Varun0856/nocturn
+    maintainer: "Varun Kulkarni <varunsk2005@gmail.com>"
+    description: Local-first AI copilot for DevOps and SRE. Never runs a command without your approval.
+    license: Apache-2.0
+    formats: [deb, rpm]
+    bindir: /usr/bin

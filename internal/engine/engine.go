@@ -21,6 +21,7 @@ import (
 
 	"github.com/Varun0856/nocturn/internal/audit"
 	"github.com/Varun0856/nocturn/internal/collector"
+	"github.com/Varun0856/nocturn/internal/redact"
 	"github.com/Varun0856/nocturn/internal/safety"
 )
 
@@ -149,6 +150,11 @@ func (e *Executor) Execute(ctx context.Context, command, why string) (string, er
 }
 
 func (e *Executor) record(command string, res safety.Result, decision, reason string) error {
+	// The log is a long-lived file that may be copied around, so secrets in a
+	// command line or an error message are masked before they are written.
+	// The approver and the process still see the real command.
+	command, _ = redact.Secrets(command)
+	reason, _ = redact.Secrets(reason)
 	return e.audit.Record(audit.Entry{
 		Command:  command,
 		Level:    res.Level.String(),

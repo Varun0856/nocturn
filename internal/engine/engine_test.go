@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Varun0856/nocturn/internal/audit"
@@ -207,5 +208,33 @@ func TestNewRequiresAllParts(t *testing.T) {
 	}
 	if _, err := New(r, a, nil); err == nil {
 		t.Error("nil recorder accepted")
+	}
+}
+
+func TestAuditLogDoesNotKeepSecrets(t *testing.T) {
+	const cmd = "mysql --password hunter2 -e status"
+	runner := &collector.FakeRunner{Errors: map[string]error{
+		cmd: errors.New("access denied; password=hunter2"),
+	}}
+	log := &memLog{}
+	var proposals []Proposal
+	e := newExec(t, runner, approveAll(&proposals), log)
+
+	if _, err := e.Execute(context.Background(), cmd, "test"); err == nil {
+		t.Fatal("expected the runner's error")
+	}
+
+	// The person approving still sees the real command.
+	if len(proposals) != 1 || proposals[0].Command != cmd {
+		t.Errorf("proposals = %+v", proposals)
+	}
+	// The log does not.
+	if len(log.entries) == 0 {
+		t.Fatal("nothing was logged")
+	}
+	for _, entry := range log.entries {
+		if strings.Contains(entry.Command, "hunter2") || strings.Contains(entry.Reason, "hunter2") {
+			t.Errorf("secret reached the audit log: %+v", entry)
+		}
 	}
 }

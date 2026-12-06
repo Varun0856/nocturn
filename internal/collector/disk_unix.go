@@ -16,5 +16,5 @@ func diskUsage(path string) (total, free uint64, err error) {
 	}
 	// The conversions matter: these field types differ between systems.
 	bsize := uint64(fs.Bsize)
-	return uint64(fs.Blocks) * bsize, uint64(fs.Bavail) * bsize, nil
+	return fs.Blocks * bsize, fs.Bavail * bsize, nil
 }
