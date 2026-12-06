@@ -12,6 +12,7 @@ explains incidents and never runs a command without your approval. Written in Go
 nocturn status            # one snapshot: load, CPU, memory, disk, Docker, systemd
 nocturn doctor            # find problems and show the logs behind them
 nocturn explain           # ask a local model what is wrong; run its suggestions with your approval
+nocturn dashboard         # full-screen live view: e explain, 1-9 run a suggestion, q quit
 nocturn exec <command>    # run a command through the approval engine
 nocturn audit verify      # check the audit log has not been tampered with
 nocturn version
@@ -77,6 +78,7 @@ internal/detector  turns snapshots into prioritised findings
 internal/redact    masks secrets and control characters
 internal/llm       talks to the language model (Ollama)
 internal/advisor   builds prompts and checks the model's answers
+internal/tui       the terminal dashboard (Bubble Tea)
 ```
 
 ## License

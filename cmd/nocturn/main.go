@@ -43,8 +43,10 @@ func run(args []string, in io.Reader, out io.Writer) error {
 		return doctor(out)
 	case "explain":
 		return explainCommand(context.Background(), in, out)
+	case "dashboard":
+		return dashboardCommand()
 	default:
-		return fmt.Errorf("unknown command %q (try: status, dcotor, explain, exec, audit, version)", args[0])
+		return fmt.Errorf("unknown command %q (try: dashboard, status, dcotor, explain, exec, audit, version)", args[0])
 	}
 }
 

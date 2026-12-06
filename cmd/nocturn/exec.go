@@ -18,10 +18,14 @@ import (
 // a while, so this is longer than the collectors' 10 seconds.
 const execTimeout = 60 * time.Second
 
-// newEngine builds the approval-gated executor: terminal approval, the real
-// audit log, and a runner that may run any approved command. The caller must
-// close the returned Closer when done.
+// newEngine builds the approval-gated executor with terminal approval. The
+// caller must close the returned Closer when done.
 func newEngine(in io.Reader, out io.Writer) (*engine.Executor, io.Closer, error) {
+	return newEngineWith(newTerminalApprover(in, out))
+}
+
+// newEngineWith is newEngine with any approver, such as the dashboard's.
+func newEngineWith(approver engine.Approver) (*engine.Executor, io.Closer, error) {
 	path, err := config.AuditPath()
 	if err != nil {
 		return nil, nil, err
@@ -30,11 +34,7 @@ func newEngine(in io.Reader, out io.Writer) (*engine.Executor, io.Closer, error)
 	if err != nil {
 		return nil, nil, err
 	}
-	eng, err := engine.New(
-		collector.ExecRunner{Timeout: execTimeout},
-		newTerminalApprover(in, out),
-		log,
-	)
+	eng, err := engine.New(collector.ExecRunner{Timeout: execTimeout}, approver, log)
 	if err != nil {
 		log.Close()
 		return nil, nil, err

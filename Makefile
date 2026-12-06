@@ -1,7 +1,7 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: build test vet fmt check run explain clean
+.PHONY: build test vet fmt check run explain dashboard clean
 
 build:
 	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/nocturn ./cmd/nocturn
@@ -28,6 +28,11 @@ run:
 explain:
 	@test -f .env || (echo "copy .env.example to .env first" && exit 1)
 	set -a && . ./.env && set +a && go run ./cmd/nocturn explain
+
+# Opens the dashboard with the settings from .env.
+dashboard:
+	@test -f .env || (echo "copy .env.example to .env first" && exit 1)
+	set -a && . ./.env && set +a && go run ./cmd/nocturn dashboard
 
 clean:
 	rm -rf bin dist
