@@ -10,6 +10,7 @@ explains incidents and never runs a command without your approval. Written in Go
 
 ```
 nocturn status            # one snapshot: load, CPU, memory, disk, Docker, systemd
+nocturn doctor            # find problems and show the logs behind them
 nocturn exec <command>    # run a command through the approval engine
 nocturn audit verify      # check the audit log has not been tampered with
 nocturn version
@@ -53,6 +54,7 @@ internal/audit     tamper-evident audit log
 internal/collector system, Docker and systemd data, plus the command runners
 internal/engine    approval-gated command execution
 internal/config    where files are stored
+internal/detector  turns snapshots into prioritised findings
 ```
 
 ## License
