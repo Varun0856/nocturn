@@ -25,9 +25,19 @@ change behaviour.
 - Ctrl-C and SIGTERM now cancel running commands and the dashboard cleanly.
 - Dashboard v2: tabs, selection, log viewer, container and service actions, audit history.
 - Podman and rootless Docker sockets are found automatically.
+- `nocturn demo`: the dashboard on a pretend broken server, using the real approval engine.
+- Shell completions for bash, zsh and fish (`nocturn completion`), shipped in the packages.
+- `nocturn version --long` with commit, build time, Go version and platform.
+- Recursive `grep` and raw device reads now need approval.
 
 ### Security
 
 - Reading well-known secret files now needs approval.
 - Secrets in commands and error text are masked before they reach the audit log.
 - Text from the machine is stripped of terminal escape codes in `status` and `doctor` output.
+- Cancelling or timing out a command now kills its whole process group, not just the first process.
+
+### Fixed
+
+- The audit log no longer becomes unusable after a crash in the middle of a write: the unfinished entry is saved, removed and noted.
+- `audit verify`, `Open` and the history view no longer mistake another process's write in progress for damage.

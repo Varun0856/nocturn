@@ -21,6 +21,13 @@ const appName = "nocturn"
 // version is set at build time with -ldflags "-X main.version=1.2.3".
 var version = "dev"
 
+// commit and date are set at build time with -ldflags (see the Makefile and
+// .goreleaser.yaml).
+var (
+	commit = "unknown"
+	date   = "unknown"
+)
+
 type command struct {
 	name    string
 	summary string
@@ -71,13 +78,17 @@ func commandList() []command {
 			func(_ context.Context, args []string, _ io.Reader, out io.Writer) error {
 				return configCommand(args, out)
 			}},
+		{"demo", "try nocturn on a pretend broken server (nothing real is touched)", usageDemo,
+			func(ctx context.Context, args []string, _ io.Reader, out io.Writer) error {
+				return demoCommand(ctx, args, out)
+			}},
+		{"completion", "print a shell completion script (bash, zsh or fish)", usageCompletion,
+			func(_ context.Context, args []string, _ io.Reader, out io.Writer) error {
+				return completionCommand(args, out)
+			}},
 		{"version", "print the version", usageVersion,
 			func(_ context.Context, args []string, _ io.Reader, out io.Writer) error {
-				if done, err := noArguments("version", args, out, usageVersion); done || err != nil {
-					return err
-				}
-				fmt.Fprintln(out, appName, version)
-				return nil
+				return versionCommand(args, out)
 			}},
 		{"help", "show help for nocturn or one command", usageHelp,
 			func(_ context.Context, args []string, _ io.Reader, out io.Writer) error {

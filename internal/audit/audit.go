@@ -100,7 +100,9 @@ func Open(path string) (*Logger, error) {
 	}
 	l := &Logger{f: f, path: path}
 	if err := l.startup(); err != nil {
-		f.Close()
+		if closeErr := f.Close(); closeErr != nil {
+			return nil, errors.Join(err, fmt.Errorf("audit: close log: %w", closeErr))
+		}
 		return nil, err
 	}
 	return l, nil
@@ -288,15 +290,26 @@ func appendFile(path string, data []byte) error {
 	if err != nil {
 		return err
 	}
+
 	if _, err := f.Write(data); err != nil {
-		f.Close()
+		if closeErr := f.Close(); closeErr != nil {
+			return errors.Join(err, fmt.Errorf("audit: close recovery file: %w", closeErr))
+		}
 		return err
 	}
+
 	if err := f.Sync(); err != nil {
-		f.Close()
+		if closeErr := f.Close(); closeErr != nil {
+			return errors.Join(err, fmt.Errorf("audit: close recovery file: %w", closeErr))
+		}
 		return err
 	}
-	return f.Close()
+
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("audit: close recovery file: %w", err)
+	}
+
+	return nil
 }
 
 // Close closes the underlying file.

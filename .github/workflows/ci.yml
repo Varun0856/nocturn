@@ -32,6 +32,42 @@ jobs:
         run: |
           go mod tidy
           git diff --exit-code go.mod go.sum
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build
+        run: make build
+      - name: Run the real binary
+        run: |
+          set -eu
+          export NOCTURN_STATE_DIR="$(mktemp -d)"
+          export NOCTURN_CONFIG="$(mktemp -d)/config.toml"
+          bin=./bin/nocturn
+
+          "$bin" version
+          "$bin" version --long
+          "$bin" help > /dev/null
+          "$bin" demo --help > /dev/null
+
+          "$bin" config init
+          "$bin" config check
+          "$bin" config show > /dev/null
+
+          "$bin" status --json | python3 -m json.tool > /dev/null
+          code=0
+          "$bin" doctor --json > doctor.json || code=$?
+          [ "$code" -le 2 ]
+          python3 -m json.tool doctor.json > /dev/null
+
+          "$bin" exec uname
+          "$bin" audit verify
+
+          for shell in bash zsh fish; do "$bin" completion "$shell" > /dev/null; done
+          "$bin" completion bash | bash -n
 
   # Compiling for other systems catches platform-specific code that only
   # builds on Linux, such as the statfs problem we hit earlier.

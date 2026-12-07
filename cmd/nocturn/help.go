@@ -98,9 +98,38 @@ NOCTURN_LLM_MODEL, NOCTURN_LLM_URL and NOCTURN_LLM_ALLOW_REMOTE environment
 variables override the [llm] section.
 `
 
-const usageVersion = `Usage: nocturn version
+const usageVersion = `Usage: nocturn version [--long]
 
 Print the version.
+
+Options:
+  --long   also print the commit, build time, Go version and platform
+           (useful in bug reports)
+`
+
+const usageDemo = `Usage: nocturn demo
+
+Try nocturn on a pretend server. It opens the real dashboard, but the machine
+is made up: nginx will not start because apache2 holds port 80, the api
+container keeps restarting because postgres was killed, and the disk is
+filling up.
+
+Read the logs, press e for an explanation, and run the suggested fixes. They
+go through the real approval box, but nothing real is touched and nothing is
+written to your audit log. Restarting nginx fails until you stop apache2;
+starting postgres makes api recover. Press ? for every key and q to quit.
+`
+
+const usageCompletion = `Usage: nocturn completion <bash|zsh|fish>
+
+Print a script that completes nocturn commands and options in your shell.
+
+  bash:  source <(nocturn completion bash)
+         or save it as /etc/bash_completion.d/nocturn
+  zsh:   nocturn completion zsh > "${fpath[1]}/_nocturn"
+  fish:  nocturn completion fish > ~/.config/fish/completions/nocturn.fish
+
+Packages install these for you.
 `
 
 const usageHelp = `Usage: nocturn help [command]

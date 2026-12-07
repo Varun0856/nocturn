@@ -8,6 +8,18 @@ so your logs stay with you.
 > **Status: alpha.** It works, it is tested, and it is not yet proven on many
 > machines. Try it on a test box before a production one.
 
+## Try it first
+
+```
+nocturn demo
+```
+
+This opens the real dashboard on a pretend server where nginx will not start,
+a container keeps crash-looping and the disk is filling up. Read the logs,
+press `e` for an explanation and run the suggested fixes. They go through the
+real approval box, but nothing real is touched and nothing is written to your
+audit log.
+
 ## Install
 
 Requires Linux. Docker, systemd and [Ollama](https://ollama.com) are optional:
@@ -31,6 +43,8 @@ nocturn explain           # ask a local model what is wrong; act on it with appr
 nocturn exec <command>    # run a command through the approval engine
 nocturn audit verify      # check the audit log has not been tampered with
 nocturn config init       # create a settings file (also: show, check, path)
+nocturn demo              # try it on a pretend broken server: nothing real is touched
+nocturn completion bash   # shell completion (also zsh, fish)
 nocturn help [command]
 ```
 
