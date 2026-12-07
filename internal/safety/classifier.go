@@ -106,6 +106,9 @@ func Classify(command string) Result {
 	}
 
 	if readOnlyBinaries[base] {
+		if base == "grep" && searchesRecursively(args) {
+			return Result{Unknown, "grep searches directories recursively and could reach files that hold secrets"}
+		}
 		if path, found := sensitiveArg(args); found {
 			return Result{Unknown, base + " would read a sensitive file (" + path + ")"}
 		}

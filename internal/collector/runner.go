@@ -134,6 +134,8 @@ func runCommand(ctx context.Context, command string, timeout time.Duration, maxO
 	// Without WaitDelay, a child that leaves a grandchild holding the output
 	// pipe open would make Run block long after the timeout killed the child.
 	cmd.WaitDelay = waitDelay
+	cmd.WaitDelay = waitDelay
+	ownProcessGroup(cmd)
 	stdout := &limitWriter{max: maxOut}
 	stderr := &limitWriter{max: maxStderr}
 	cmd.Stdout, cmd.Stderr = stdout, stderr

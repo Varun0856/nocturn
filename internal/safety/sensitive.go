@@ -17,8 +17,13 @@ var (
 	sensitiveUnder = []string{"/root", "/run/secrets", "/var/run/secrets"}
 
 	// plain prefixes, so backups such as /etc/shadow- are covered too
-	sensitivePrefix = []string{"/etc/shadow", "/etc/gshadow", "/etc/sudoers", "/etc/ssh/ssh_host_"}
-
+	sensitivePrefix = []string{
+		"/etc/shadow", "/etc/gshadow", "/etc/sudoers", "/etc/ssh/ssh_host_",
+		// raw devices and endless sources: raw disk contents, or output that never ends
+		"/dev/mem", "/dev/kmem", "/dev/port", "/dev/zero", "/dev/random", "/dev/urandom", "/dev/full",
+		"/dev/sd", "/dev/hd", "/dev/vd", "/dev/xvd", "/dev/nvme", "/dev/mmcblk", "/dev/loop",
+		"/dev/dm-", "/dev/mapper/", "/dev/disk/",
+	}
 	// a directory with this name anywhere in the path
 	sensitiveDirs = map[string]bool{".ssh": true, ".aws": true, ".gnupg": true, ".kube": true, ".azure": true}
 
@@ -97,6 +102,31 @@ func isSensitivePath(arg string) bool {
 	for _, s := range sensitiveSuffixes {
 		if strings.HasSuffix(base, s) {
 			return true
+		}
+	}
+	return false
+}
+
+// searchesRecursively reports whether grep arguments ask it to walk
+// directories. A recursive search can reach files that hold secrets without
+// ever naming one, so it needs approval.
+func searchesRecursively(args []string) bool {
+	for i, a := range args {
+		switch {
+		case a == "--":
+			return false // everything after this is a file name
+		case a == "--recursive" || a == "--dereference-recursive" || a == "--directories=recurse":
+			return true
+		case a == "--directories" || a == "-d":
+			if i+1 < len(args) && args[i+1] == "recurse" {
+				return true
+			}
+		case strings.HasPrefix(a, "--"):
+			// some other long option
+		case strings.HasPrefix(a, "-") && len(a) > 1:
+			if strings.ContainsAny(a[1:], "rR") { // -r, -R, -rn, -nri, -drecurse
+				return true
+			}
 		}
 	}
 	return false
