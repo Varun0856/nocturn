@@ -9,6 +9,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"path"
 	"regexp"
 	"runtime"
 	"slices"
@@ -62,10 +63,12 @@ type Finding struct {
 
 // Config holds the thresholds. A threshold of 0 turns that level off.
 type Config struct {
-	CPUs               int     // used to judge load; 0 means 1
-	MemWarn, MemCrit   float64 // percent of memory in use
-	DiskWarn, DiskCrit float64 // percent of the disk in use
-	LoadWarn, LoadCrit float64 // 5-minute load average per CPU
+	CPUs               int      // used to judge load; 0 means 1
+	MemWarn, MemCrit   float64  // percent of memory in use
+	DiskWarn, DiskCrit float64  // percent of the disk in use
+	LoadWarn, LoadCrit float64  // 5-minute load average per CPU
+	IgnoreContainers   []string // wildcard patterns (see path.Match) for containers that never raise findings
+	IgnoreUnits        []string // the same for systemd units
 }
 
 // DefaultConfig returns thresholds that suit most servers.
@@ -85,8 +88,8 @@ func Detect(snap collector.Snapshot, cfg Config) []Finding {
 	if snap.Errors["system"] == nil {
 		out = append(out, systemFindings(snap.System, cfg)...)
 	}
-	out = append(out, containerFindings(snap.Containers)...)
-	out = append(out, unitFindings(snap.Units)...)
+	out = append(out, containerFindings(snap.Containers, cfg.IgnoreContainers)...)
+	out = append(out, unitFindings(snap.Units, cfg.IgnoreUnits)...)
 	out = append(out, errorFindings(snap.Errors)...)
 
 	slices.SortFunc(out, func(a, b Finding) int {
@@ -169,12 +172,15 @@ func exitHint(code int) string {
 	return ""
 }
 
-func containerFindings(list []collector.Container) []Finding {
+func containerFindings(list []collector.Container, ignore []string) []Finding {
 	var out []Finding
 	for _, c := range list {
 		name := c.Name
 		if name == "" {
 			name = c.ID
+		}
+		if matchesAny(ignore, name) {
+			continue
 		}
 		ref := &LogRef{Kind: LogDocker, Name: name}
 		add := func(rule string, sev Severity, title, detail string) {
@@ -213,9 +219,13 @@ func containerFindings(list []collector.Container) []Finding {
 	return out
 }
 
-func unitFindings(list []collector.Unit) []Finding {
+func unitFindings(list []collector.Unit, ignore []string) []Finding {
 	var out []Finding
 	for _, u := range list {
+		if matchesAny(ignore, u.Name) {
+			continue
+		}
+
 		detail := u.Active + "/" + u.Sub
 		if u.Description != "" {
 			detail = u.Description + " (" + detail + ")"
@@ -252,4 +262,15 @@ func errorFindings(errs map[string]error) []Finding {
 		})
 	}
 	return out
+}
+
+// matchesAny reports whether name matches one of the wildcard patterns. A
+// malformed pattern matches nothing; config validation reports those.
+func matchesAny(patterns []string, name string) bool {
+	for _, p := range patterns {
+		if ok, err := path.Match(p, name); err == nil && ok {
+			return true
+		}
+	}
+	return false
 }

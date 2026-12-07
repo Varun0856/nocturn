@@ -18,8 +18,16 @@ change behaviour.
 - Terminal dashboard with in-app approval.
 - Commands: `status`, `doctor`, `explain`, `exec`, `audit verify`, `dashboard`, `version`.
 - Fuzz tests for the classifier and the redactor.
+- Settings file (`~/.config/nocturn/config.toml`): thresholds, ignore lists, refresh interval and model; `nocturn config init|show|check|path`.
+- Containers and units can be ignored by wildcard pattern.
+- `nocturn help`, per-command help, `--version` and `--config`.
+- `--json` output for `status` and `doctor`; `doctor` exits 1 for warnings and 2 for critical findings.
+- Ctrl-C and SIGTERM now cancel running commands and the dashboard cleanly.
+- Dashboard v2: tabs, selection, log viewer, container and service actions, audit history.
+- Podman and rootless Docker sockets are found automatically.
 
 ### Security
 
 - Reading well-known secret files now needs approval.
 - Secrets in commands and error text are masked before they reach the audit log.
+- Text from the machine is stripped of terminal escape codes in `status` and `doctor` output.

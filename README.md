@@ -24,21 +24,49 @@ version is tagged.
 ## Use
 
 ```
-nocturn dashboard         # full-screen live view: e explain, 1-9 run a suggestion, q quit
-nocturn status            # one snapshot: load, CPU, memory, disk, Docker, systemd
-nocturn doctor            # find problems and show the logs behind them
-nocturn explain           # ask a local model what is wrong; run its suggestions with your approval
+nocturn dashboard         # full-screen live view (press ? for every key)
+nocturn status [--json]   # one snapshot: load, CPU, memory, disk, Docker, systemd
+nocturn doctor [--json]   # find problems and show the logs behind them
+nocturn explain           # ask a local model what is wrong; act on it with approval
 nocturn exec <command>    # run a command through the approval engine
 nocturn audit verify      # check the audit log has not been tampered with
-nocturn version
+nocturn config init       # create a settings file (also: show, check, path)
+nocturn help [command]
+```
+
+`nocturn doctor` exits with 0 when healthy, 1 for warnings and 2 for critical
+findings, so it works in scripts and monitoring checks:
+
+```
+nocturn doctor --json | jq '.findings[] | select(.severity == "critical")'
 ```
 
 ### The AI
 
 ```
-cp .env.example .env      # then set NOCTURN_LLM_MODEL to a model from `ollama list`
-make dashboard            # or: make explain
+nocturn config init       # then set model = "..." under [llm]
+nocturn config check
+nocturn dashboard         # press e to explain the findings
 ```
+
+The `NOCTURN_LLM_MODEL` environment variable also works, and overrides the file.
+
+## Configuration
+
+`nocturn config init` writes `~/.config/nocturn/config.toml` with every setting
+explained. Everything is optional:
+
+- **thresholds** for memory, disk and load, and when they become warnings or
+  critical findings
+- **ignore** lists, with `*` and `?` wildcards, for containers and units that
+  should never raise findings (one-off jobs, known-noisy services)
+- **dashboard** refresh interval
+- **llm** model and server
+
+A mistake, such as a misspelt setting or a warning threshold above the
+critical one, is reported with its line number by `nocturn config check`
+instead of being ignored. Use `--config FILE` or `NOCTURN_CONFIG` to point at
+another file.
 
 - Secrets in logs (passwords, tokens, keys, credentials in URLs) are masked
   before the model sees them. This is best effort, so check what you share.

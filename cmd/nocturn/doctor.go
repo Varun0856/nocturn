@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"io"
 	"strings"
@@ -19,16 +20,83 @@ const (
 // logFetcher returns recent log text for a finding.
 type logFetcher func(ctx context.Context, ref detector.LogRef) (string, error)
 
-// doctor takes a snapshot, looks for problems and prints them with the logs
-// behind the most urgent ones.
-func doctor(out io.Writer) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+// doctorCommand takes a snapshot, looks for problems and prints them with the
+// logs behind the most urgent ones. Its exit status says how bad things are.
+func doctorCommand(ctx context.Context, args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
+	asJSON := fs.Bool("json", false, "print machine-readable JSON")
+	noLogs := fs.Bool("no-logs", false, "do not read logs")
+	if done, err := parseFlags(fs, args, out, usageDoctor); done || err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("doctor takes no arguments, got %q (see: nocturn help doctor)", fs.Arg(0))
+	}
+
+	st, err := loadSettings()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
 	snap := collector.Default().Collect(ctx)
-	findings := detector.Detect(snap, detector.DefaultConfig())
-	report(ctx, out, findings, newLogFetcher())
+	findings := detector.Detect(snap, st.detector())
+
+	if *asJSON {
+		if err := writeDoctorJSON(out, findings); err != nil {
+			return err
+		}
+	} else {
+		var fetch logFetcher
+		if !*noLogs {
+			fetch = newLogFetcher()
+		}
+		report(ctx, out, findings, fetch)
+	}
+
+	if _, code := summarize(findings); code != 0 {
+		return &exitError{code: code}
+	}
 	return nil
+}
+
+// summarize names the overall state and the matching exit status.
+func summarize(findings []detector.Finding) (status string, code int) {
+	status = "healthy"
+	for _, f := range findings {
+		switch f.Severity {
+		case detector.Critical:
+			return "critical", exitCritical
+		case detector.Warning:
+			status, code = "warning", exitWarning
+		}
+	}
+	return status, code
+}
+
+type jsonFinding struct {
+	ID       string `json:"id"`
+	Severity string `json:"severity"`
+	Subject  string `json:"subject"`
+	Title    string `json:"title"`
+	Detail   string `json:"detail,omitempty"`
+}
+
+type jsonDoctor struct {
+	Status   string        `json:"status"`
+	Findings []jsonFinding `json:"findings"`
+}
+
+func writeDoctorJSON(out io.Writer, findings []detector.Finding) error {
+	status, _ := summarize(findings)
+	doc := jsonDoctor{Status: status, Findings: make([]jsonFinding, 0, len(findings))}
+	for _, f := range findings {
+		doc.Findings = append(doc.Findings, jsonFinding{
+			ID: f.ID, Severity: f.Severity.String(), Subject: f.Subject, Title: f.Title, Detail: f.Detail,
+		})
+	}
+	return writeJSON(out, doc)
 }
 
 func newLogFetcher() logFetcher {
@@ -50,7 +118,7 @@ func newLogFetcher() logFetcher {
 
 // report prints findings, most urgent first (Detect already sorted them).
 // Logs are fetched only for warnings and criticals, and only for the first
-// few, so a bad day does not turn into a wall of text.
+// few, so a bad day does not turn into a wall of text. A nil fetch skips logs.
 func report(ctx context.Context, out io.Writer, findings []detector.Finding, fetch logFetcher) {
 	if len(findings) == 0 {
 		fmt.Fprintln(out, "no problems found")
@@ -60,9 +128,9 @@ func report(ctx context.Context, out io.Writer, findings []detector.Finding, fet
 
 	withLogs := 0
 	for _, f := range findings {
-		fmt.Fprintf(out, "%-8s %s\n", strings.ToUpper(f.Severity.String()), f.Title)
+		fmt.Fprintf(out, "%-8s %s\n", strings.ToUpper(f.Severity.String()), safe(f.Title))
 		if f.Detail != "" {
-			fmt.Fprintf(out, "         %s\n", f.Detail)
+			fmt.Fprintf(out, "         %s\n", safe(f.Detail))
 		}
 		if f.Logs != nil && f.Severity >= detector.Warning && withLogs < maxLogFindings && fetch != nil {
 			withLogs++
@@ -76,7 +144,7 @@ func printLogs(ctx context.Context, out io.Writer, fetch logFetcher, ref detecto
 	text, err := fetch(ctx, ref)
 	switch {
 	case err != nil:
-		fmt.Fprintf(out, "         (could not read logs: %v)\n", err)
+		fmt.Fprintf(out, "         (could not read logs: %s)\n", safe(err.Error()))
 	case strings.TrimSpace(text) == "":
 		fmt.Fprintln(out, "         (no recent log lines)")
 	default:

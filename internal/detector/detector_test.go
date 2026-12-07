@@ -208,3 +208,61 @@ func TestSeverityString(t *testing.T) {
 		}
 	}
 }
+
+func TestIgnoredContainersAndUnitsRaiseNoFindings(t *testing.T) {
+	snap := healthy()
+	snap.Containers = []collector.Container{
+		{Name: "buildkit-1", State: "restarting"},
+		{Name: "api", State: "restarting"},
+	}
+	snap.Units = []collector.Unit{
+		{Name: "fwupd-refresh.service", Active: "failed", Sub: "failed"},
+		{Name: "nginx.service", Active: "failed", Sub: "failed"},
+	}
+	cfg := testConfig()
+	cfg.IgnoreContainers = []string{"buildkit*"}
+	cfg.IgnoreUnits = []string{"fwupd-*.service"}
+
+	want := map[string]bool{"container-restarting:api": true, "unit-failed:nginx.service": true}
+	got := Detect(snap, cfg)
+	if len(got) != len(want) {
+		t.Fatalf("got %d findings, want %d: %+v", len(got), len(want), got)
+	}
+	for _, f := range got {
+		if !want[f.ID] {
+			t.Errorf("unexpected finding %s", f.ID)
+		}
+	}
+}
+
+func TestUnnamedContainersAreIgnoredByID(t *testing.T) {
+	snap := healthy()
+	snap.Containers = []collector.Container{{ID: "abcdef123456", State: "restarting"}}
+	cfg := testConfig()
+	cfg.IgnoreContainers = []string{"abcdef*"}
+	if got := Detect(snap, cfg); len(got) != 0 {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestMatchesAny(t *testing.T) {
+	tests := []struct {
+		patterns []string
+		name     string
+		want     bool
+	}{
+		{[]string{"api"}, "api", true},
+		{[]string{"api"}, "api-2", false}, // whole names only
+		{[]string{"api*"}, "api-2", true},
+		{[]string{"a?i"}, "api", true},
+		{[]string{"*.mount"}, "home.mount", true},
+		{[]string{"x", "y*"}, "yes", true},
+		{[]string{"[oops"}, "anything", false}, // malformed: matches nothing
+		{nil, "api", false},
+	}
+	for _, tt := range tests {
+		if got := matchesAny(tt.patterns, tt.name); got != tt.want {
+			t.Errorf("matchesAny(%q, %q) = %v, want %v", tt.patterns, tt.name, got, tt.want)
+		}
+	}
+}

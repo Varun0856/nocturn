@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"sync"
 	"time"
@@ -107,7 +108,15 @@ func newDashboardExplainer(adv *advisor.Advisor, fetch logFetcher) func(context.
 // dashboardCommand opens the full-screen dashboard. Commands run from it go
 // through the same engine as `nocturn exec`: classified, approved in the
 // dashboard, audited, then run.
-func dashboardCommand() error {
+func dashboardCommand(ctx context.Context, args []string, out io.Writer) error {
+	if done, err := noArguments("dashboard", args, out, usageDashboard); done || err != nil {
+		return err
+	}
+	st, err := loadSettings()
+	if err != nil {
+		return err
+	}
+
 	approver := tui.NewApprover()
 	eng, closer, err := newEngineWith(approver)
 	if err != nil {
@@ -121,15 +130,15 @@ func dashboardCommand() error {
 		Run:     eng.Execute,
 		Logs:    newLogReader(),
 		History: newHistoryReader(),
-		Detect:  detector.DefaultConfig(),
-		Refresh: 5 * time.Second,
+		Detect:  st.detector(),
+		Refresh: st.refresh(),
 		Host:    host,
 	}
 
 	// A model is optional: without one the dashboard still works, and
 	// pressing "e" explains how to set one up.
-	if os.Getenv(config.EnvLLMModel) != "" {
-		cfg, err := config.LoadLLM()
+	if st.llmConfigured() {
+		cfg, err := st.llm()
 		if err != nil {
 			return err
 		}
@@ -143,7 +152,7 @@ func dashboardCommand() error {
 		deps.Model = cfg.Model
 	}
 
-	p := tea.NewProgram(tui.New(deps))
+	p := tea.NewProgram(tui.New(deps), tea.WithContext(ctx))
 	approver.Attach(p.Send)
 	_, err = p.Run()
 	return err

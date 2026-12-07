@@ -11,7 +11,6 @@ import (
 
 	"github.com/Varun0856/nocturn/internal/advisor"
 	"github.com/Varun0856/nocturn/internal/collector"
-	"github.com/Varun0856/nocturn/internal/config"
 	"github.com/Varun0856/nocturn/internal/detector"
 	"github.com/Varun0856/nocturn/internal/llm"
 )
@@ -37,7 +36,11 @@ type explainDeps struct {
 // explainCommand checks the machine, asks the local model what is going on,
 // and lets the person run any of its suggestions through the engine.
 func explainCommand(ctx context.Context, in io.Reader, out io.Writer) error {
-	cfg, err := config.LoadLLM()
+	st, err := loadSettings()
+	if err != nil {
+		return err
+	}
+	cfg, err := st.llm()
 	if err != nil {
 		return err
 	}
@@ -51,7 +54,7 @@ func explainCommand(ctx context.Context, in io.Reader, out io.Writer) error {
 	collectCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	snap := collector.Default().Collect(collectCtx)
 	cancel()
-	findings := detector.Detect(snap, detector.DefaultConfig())
+	findings := detector.Detect(snap, st.detector())
 
 	// One reader for everything: the approval prompt and the menu below must
 	// share it, or one could swallow input meant for the other.
