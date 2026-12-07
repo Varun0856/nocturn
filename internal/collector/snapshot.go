@@ -45,7 +45,7 @@ type Collectors struct {
 func Default() *Collectors {
 	return &Collectors{
 		System:     NewSystemCollector(),
-		Containers: NewDockerCollector("/var/run/docker.sock"),
+		Containers: NewDockerCollector(DefaultDockerSocket()),
 		Units:      NewSystemdCollector(SafeRunner{}),
 	}
 }

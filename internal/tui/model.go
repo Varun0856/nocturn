@@ -1,8 +1,9 @@
 // Package tui is nocturn's terminal dashboard, built on Bubble Tea v2.
 //
-// It only displays and asks. Collecting data, calling the model and running
-// commands are functions passed in through Deps, so everything here can be
-// tested without a terminal, a machine to inspect, or a language model.
+// It only displays and asks. Collecting data, reading logs, calling the model
+// and running commands are functions passed in through Deps, so everything
+// here can be tested without a terminal, a machine to inspect, or a language
+// model.
 package tui
 
 import (
@@ -15,10 +16,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Varun0856/nocturn/internal/advisor"
+	"github.com/Varun0856/nocturn/internal/audit"
 	"github.com/Varun0856/nocturn/internal/collector"
 	"github.com/Varun0856/nocturn/internal/detector"
 	"github.com/Varun0856/nocturn/internal/engine"
-	"github.com/Varun0856/nocturn/internal/safety"
 )
 
 // Reading is one round of collected data.
@@ -40,17 +41,43 @@ type Deps struct {
 	// Run runs a command through the approval engine (engine.Executor.Execute).
 	Run func(ctx context.Context, command, why string) (string, error)
 
+	// Logs returns the last lines of a container's or service's log. Nil
+	// means the log viewer is not available.
+	Logs func(ctx context.Context, ref detector.LogRef, lines int) (string, error)
+
+	// History returns recent audit entries, oldest first. Nil hides history.
+	History func() ([]audit.Entry, error)
+
 	Detect  detector.Config // thresholds, also used to colour the gauges
 	Refresh time.Duration   // how often to collect; 0 means 5s
 	Host    string          // shown in the header
 	Model   string          // model name, shown in the explain view
 }
 
-type mode int
+type screenKind int
 
 const (
-	modeDashboard mode = iota
-	modeAdvice
+	screenTabs screenKind = iota
+	screenAdvice
+	screenLogs
+)
+
+type tabID int
+
+const (
+	tabOverview tabID = iota
+	tabContainers
+	tabServices
+	tabHistory
+	numTabs
+)
+
+var tabNames = [numTabs]string{"Overview", "Containers", "Services", "History"}
+
+const (
+	histLen       = 120     // CPU samples kept for the sparkline
+	bottom        = 1 << 20 // "scrolled to the newest line"
+	logFetchLines = 300
 )
 
 type (
@@ -68,6 +95,15 @@ type (
 		proposal engine.Proposal
 		reply    chan<- bool
 	}
+	logsMsg struct {
+		seq  int
+		text string
+		err  error
+	}
+	historyMsg struct {
+		entries []audit.Entry
+		err     error
+	}
 )
 
 // pending is an approval the person has not answered yet.
@@ -75,6 +111,18 @@ type pending struct {
 	proposal engine.Proposal
 	reply    chan<- bool
 	typed    string // what has been typed so far, for commands that need "yes"
+}
+
+// logState is the log viewer.
+type logState struct {
+	ref     detector.LogRef
+	title   string
+	lines   []string
+	loading bool
+	err     string
+	top     int // first visible line; bottom means "follow the newest line"
+	wrap    bool
+	seq     int // identifies the latest request, so late answers can be ignored
 }
 
 // Model is the dashboard's state. It implements tea.Model.
@@ -86,11 +134,23 @@ type Model struct {
 	haveReading bool
 	refreshing  bool
 	findings    []detector.Finding
+	cpuHist     []float64
 
-	mode      mode
+	screen       screenKind
+	tab          tabID
+	cursor       [numTabs]int
+	onlyProblems bool
+	help         bool
+
 	asking    bool
 	advice    *advisor.Advice
 	adviceErr string
+
+	logs logState
+
+	history       []audit.Entry
+	historyErr    string
+	historyLoaded bool
 
 	running         bool
 	lastCmd, output string
@@ -113,7 +173,13 @@ func New(deps Deps) Model {
 }
 
 // Init implements tea.Model.
-func (m Model) Init() tea.Cmd { return tea.Batch(m.collect(), m.tick()) }
+func (m Model) Init() tea.Cmd {
+	cmds := []tea.Cmd{m.collect(), m.tick()}
+	if m.deps.History != nil {
+		cmds = append(cmds, m.loadHistory())
+	}
+	return tea.Batch(cmds...)
+}
 
 func (m Model) tick() tea.Cmd {
 	return tea.Tick(m.deps.Refresh, func(t time.Time) tea.Msg { return tickMsg(t) })
@@ -148,6 +214,32 @@ func (m Model) run(command, why string) tea.Cmd {
 	}
 }
 
+func (m Model) fetchLogs(seq int, ref detector.LogRef) tea.Cmd {
+	logs := m.deps.Logs
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		text, err := logs(ctx, ref, logFetchLines)
+		return logsMsg{seq: seq, text: text, err: err}
+	}
+}
+
+func (m Model) loadHistory() tea.Cmd {
+	history := m.deps.History
+	return func() tea.Msg {
+		entries, err := history()
+		return historyMsg{entries: entries, err: err}
+	}
+}
+
+func pushSample(h []float64, v float64) []float64 {
+	out := append(slices.Clone(h), v)
+	if len(out) > histLen {
+		out = out[len(out)-histLen:]
+	}
+	return out
+}
+
 // Update implements tea.Model.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
@@ -166,6 +258,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.refreshing = false
 		m.reading, m.haveReading = Reading(msg), true
 		m.findings = detector.Detect(m.reading.Snapshot, m.deps.Detect)
+		if m.reading.HasCPU {
+			m.cpuHist = pushSample(m.cpuHist, m.reading.CPUPercent)
+		}
 		return m, nil
 
 	case adviceMsg:
@@ -178,6 +273,33 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case logsMsg:
+		if msg.seq != m.logs.seq {
+			return m, nil // an older request answering late
+		}
+		m.logs.loading = false
+		if msg.err != nil {
+			m.logs.err, m.logs.lines = msg.err.Error(), nil
+			return m, nil
+		}
+		m.logs.err = ""
+		if text := strings.TrimRight(msg.text, "\n"); text == "" {
+			m.logs.lines = nil
+		} else {
+			m.logs.lines = strings.Split(text, "\n")
+		}
+		m.logs.top = bottom // start at the newest line
+		return m, nil
+
+	case historyMsg:
+		m.historyLoaded = true
+		if msg.err != nil {
+			m.history, m.historyErr = nil, msg.err.Error()
+		} else {
+			m.history, m.historyErr = msg.entries, ""
+		}
+		return m, nil
+
 	case runDoneMsg:
 		m.running = false
 		m.lastCmd, m.output = msg.command, msg.output
@@ -186,11 +308,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			m.status, m.statusErr = "ran: "+msg.command, false
 		}
-		if m.refreshing {
-			return m, nil
+		// A command probably changed something, and it is now in the audit log.
+		var cmds []tea.Cmd
+		if !m.refreshing {
+			m.refreshing = true
+			cmds = append(cmds, m.collect())
 		}
-		m.refreshing = true // a command probably changed something, so look again
-		return m, m.collect()
+		if m.deps.History != nil {
+			cmds = append(cmds, m.loadHistory())
+		}
+		return m, tea.Batch(cmds...)
 
 	case approvalMsg:
 		if m.approval != nil {
@@ -204,113 +331,4 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.onKey(msg)
 	}
 	return m, nil
-}
-
-func (m Model) onKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	key := k.String()
-
-	if key == "ctrl+c" {
-		// Answer "no" so a command waiting for approval does not hang.
-		if m.approval != nil {
-			m.approval.reply <- false
-			m.approval = nil
-		}
-		return m, tea.Quit
-	}
-	if m.approval != nil {
-		return m.onApprovalKey(k), nil
-	}
-	if m.mode == modeAdvice {
-		return m.onAdviceKey(key)
-	}
-
-	switch key {
-	case "q":
-		return m, tea.Quit
-	case "r":
-		if !m.refreshing {
-			m.refreshing = true
-			return m, m.collect()
-		}
-	case "e":
-		return m.startExplain()
-	}
-	return m, nil
-}
-
-func (m Model) startExplain() (tea.Model, tea.Cmd) {
-	switch {
-	case m.deps.Explain == nil:
-		m.status, m.statusErr = "explain needs a model: set NOCTURN_LLM_MODEL (see .env.example)", true
-	case len(m.findings) == 0:
-		m.status, m.statusErr = "nothing to explain: no findings", false
-	case m.asking:
-		// already waiting for the model
-	default:
-		m.mode, m.asking = modeAdvice, true
-		m.advice, m.adviceErr = nil, ""
-		m.lastCmd, m.output, m.status = "", "", ""
-		return m, m.ask()
-	}
-	return m, nil
-}
-
-func (m Model) onAdviceKey(key string) (tea.Model, tea.Cmd) {
-	switch {
-	case key == "esc" || key == "q":
-		m.mode = modeDashboard
-		return m, nil
-	case len(key) == 1 && key[0] >= '1' && key[0] <= '9':
-		return m.runSuggestion(int(key[0] - '1'))
-	}
-	return m, nil
-}
-
-func (m Model) runSuggestion(i int) (tea.Model, tea.Cmd) {
-	switch {
-	case m.advice == nil || i >= len(m.advice.Suggestions):
-		return m, nil
-	case m.running:
-		return m, nil
-	case m.deps.Run == nil:
-		m.status, m.statusErr = "no command runner is configured", true
-		return m, nil
-	}
-	s := m.advice.Suggestions[i]
-	m.running, m.status = true, ""
-	return m, m.run(s.Command, "suggested by the AI: "+s.Reason)
-}
-
-// onApprovalKey handles keys while the approval box is open. Commands that
-// are destructive or unrecognised need the full word "yes", so a stray key
-// cannot approve them.
-func (m Model) onApprovalKey(k tea.KeyPressMsg) Model {
-	a := m.approval
-	strict := a.proposal.Level >= safety.Destructive
-	key := k.String()
-
-	decide := func(ok bool) {
-		a.reply <- ok
-		m.approval = nil
-	}
-
-	switch {
-	case key == "esc":
-		decide(false)
-	case strict && key == "enter":
-		decide(strings.EqualFold(strings.TrimSpace(a.typed), "yes"))
-	case strict && key == "backspace":
-		if r := []rune(a.typed); len(r) > 0 {
-			a.typed = string(r[:len(r)-1])
-		}
-	case strict:
-		if k.Text != "" && len(a.typed) < 16 {
-			a.typed += k.Text
-		}
-	case key == "y":
-		decide(true)
-	case key == "n" || key == "enter":
-		decide(false)
-	}
-	return m
 }

@@ -26,6 +26,12 @@ linters:
       # Paths come from our own configuration, not from remote input.
       - linters: [gosec]
         text: "G304"
+      # G703 (path traversal found by taint analysis): paths come from the
+      # person running nocturn, through flags and environment variables, and
+      # are only read, checked or created under their own account. There is no
+      # remote input here.
+      - linters: [gosec]
+        text: "G703"
       # These two files convert OS integer types that are safe by construction.
       - path: (disk_unix|lock_unix)\.go
         linters: [gosec]

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"sync"
 	"time"
@@ -9,12 +10,16 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Varun0856/nocturn/internal/advisor"
+	"github.com/Varun0856/nocturn/internal/audit"
 	"github.com/Varun0856/nocturn/internal/collector"
 	"github.com/Varun0856/nocturn/internal/config"
 	"github.com/Varun0856/nocturn/internal/detector"
 	"github.com/Varun0856/nocturn/internal/llm"
 	"github.com/Varun0856/nocturn/internal/tui"
 )
+
+// historyEntries is how many audit entries the History tab loads.
+const historyEntries = 200
 
 // cpuMeter turns the kernel's running CPU counters into a percentage. CPU use
 // is the change between two samples, so the first reading takes a second
@@ -64,6 +69,34 @@ func newReader() func(context.Context) tui.Reading {
 	}
 }
 
+// newLogReader reads the last lines of a container's or service's log.
+func newLogReader() func(context.Context, detector.LogRef, int) (string, error) {
+	docker := collector.NewDockerCollector(collector.DefaultDockerSocket())
+	journal := collector.NewJournalLogs(collector.SafeRunner{})
+	return func(ctx context.Context, ref detector.LogRef, lines int) (string, error) {
+		var src collector.LogSource
+		switch ref.Kind {
+		case detector.LogDocker:
+			src = docker
+		case detector.LogSystemd:
+			src = journal
+		default:
+			return "", fmt.Errorf("unknown log source %q", ref.Kind)
+		}
+		return src.Logs(ctx, ref.Name, lines)
+	}
+}
+
+func newHistoryReader() func() ([]audit.Entry, error) {
+	return func() ([]audit.Entry, error) {
+		path, err := config.AuditPath()
+		if err != nil {
+			return nil, err
+		}
+		return audit.Tail(path, historyEntries)
+	}
+}
+
 func newDashboardExplainer(adv *advisor.Advisor, fetch logFetcher) func(context.Context, []detector.Finding) (advisor.Advice, error) {
 	return func(ctx context.Context, findings []detector.Finding) (advisor.Advice, error) {
 		logs := collectLogs(ctx, findings, fetch)
@@ -86,6 +119,8 @@ func dashboardCommand() error {
 	deps := tui.Deps{
 		Collect: newReader(),
 		Run:     eng.Execute,
+		Logs:    newLogReader(),
+		History: newHistoryReader(),
 		Detect:  detector.DefaultConfig(),
 		Refresh: 5 * time.Second,
 		Host:    host,

@@ -12,9 +12,8 @@ import (
 )
 
 const (
-	logLines        = 15 // lines shown under each finding
-	maxLogFindings  = 3  // only the most urgent findings get logs
-	dockerSocketDir = "/var/run/docker.sock"
+	logLines       = 15 // lines shown under each finding
+	maxLogFindings = 3  // only the most urgent findings get logs
 )
 
 // logFetcher returns recent log text for a finding.
@@ -33,7 +32,7 @@ func doctor(out io.Writer) error {
 }
 
 func newLogFetcher() logFetcher {
-	docker := collector.NewDockerCollector(dockerSocketDir)
+	docker := collector.NewDockerCollector(collector.DefaultDockerSocket())
 	journal := collector.NewJournalLogs(collector.SafeRunner{})
 	return func(ctx context.Context, ref detector.LogRef) (string, error) {
 		var src collector.LogSource
