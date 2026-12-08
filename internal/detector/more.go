@@ -260,7 +260,7 @@ func agoText(d time.Duration) string {
 	switch {
 	case d < time.Minute:
 		return "just now"
-	case d < time.Hour:
+	case d < 2*time.Hour:
 		return fmt.Sprintf("%d minutes ago", int(d.Minutes()))
 	case d < 48*time.Hour:
 		return fmt.Sprintf("%d hours ago", int(d.Hours()))

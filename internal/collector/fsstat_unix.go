@@ -14,6 +14,9 @@ func statFilesystem(path string) (total, free, inodes, inodesFree uint64, err er
 		return 0, 0, 0, 0, fmt.Errorf("statfs %s: %w", path, err)
 	}
 	// The conversions matter: these field types differ between systems.
+	if fs.Bsize < 0 {
+		return 0, 0, 0, 0, fmt.Errorf("invalid filesystem block size: %d", fs.Bsize)
+	}
 	bsize := uint64(fs.Bsize)
-	return uint64(fs.Blocks) * bsize, uint64(fs.Bavail) * bsize, uint64(fs.Files), uint64(fs.Ffree), nil
+	return fs.Blocks * bsize, fs.Bavail * bsize, fs.Files, fs.Ffree, nil
 }

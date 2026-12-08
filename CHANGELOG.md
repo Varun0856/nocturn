@@ -29,6 +29,9 @@ change behaviour.
 - Shell completions for bash, zsh and fish (`nocturn completion`), shipped in the packages.
 - `nocturn version --long` with commit, build time, Go version and platform.
 - Recursive `grep` and raw device reads now need approval.
+- Processes (with CPU and memory), listening ports with their owners and exposure, TCP connection states, all real filesystems with inode usage, pressure stall information, and kernel events (OOM kills, crashes, hung tasks, disk I/O errors).
+- New findings: filesystem and inode pressure, memory/disk/CPU pressure, zombie pile-ups, a process holding most of the memory, connections stuck in CLOSE_WAIT or SYN_RECV, and kernel events.
+- `nocturn status` and `status --json` show all of the above. Command lines in JSON output have secrets masked.
 
 ### Security
 

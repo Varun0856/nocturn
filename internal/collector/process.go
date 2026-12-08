@@ -81,8 +81,11 @@ func (c *ProcessCollector) Collect(ctx context.Context) ([]Process, error) {
 	defer c.mu.Unlock()
 	now := c.now()
 	elapsed := now.Sub(c.prevAt).Seconds()
-	pageSize := uint64(os.Getpagesize())
-
+	pageSizeInt := os.Getpagesize()
+	if pageSizeInt <= 0 {
+		return nil, fmt.Errorf("processes: invalid page size: %d", pageSizeInt)
+	}
+	pageSize := uint64(pageSizeInt)
 	cur := make(map[int]procTimes, len(entries))
 	out := make([]Process, 0, len(entries))
 	for _, e := range entries {
@@ -179,7 +182,13 @@ func parseProcStat(data string, pageSize uint64) (Process, procTimes, error) {
 		}
 		return v
 	}
-	ppid, utime, stime, threads, start := int(u(1)), u(11), u(12), int(u(17)), u(19)
+	ppidValue, utime, stime, threadsValue, start := u(1), u(11), u(12), u(17), u(19)
+
+	maxInt := uint64(^uint(0) >> 1)
+	if ppidValue > maxInt || threadsValue > maxInt {
+		return Process{}, procTimes{}, errors.New("processes: PPID or thread count overflows int")
+	}
+	ppid, threads := int(ppidValue), int(threadsValue)
 	rssPages, err := strconv.ParseInt(fields[21], 10, 64)
 	if err != nil && bad == nil {
 		bad = err

@@ -19,7 +19,7 @@ func near(a, b float64) bool { return math.Abs(a-b) < 0.001 }
 
 // ---- system ----------------------------------------------------------------
 
-func fakeProc(t *testing.T, files map[string]string) *SystemCollector {
+func fakeSystemProc(t *testing.T, files map[string]string) *SystemCollector {
 	t.Helper()
 	dir := t.TempDir()
 	for name, content := range files {
@@ -38,7 +38,7 @@ var healthyProc = map[string]string{
 }
 
 func TestSystemCollect(t *testing.T) {
-	st, err := fakeProc(t, healthyProc).Collect(context.Background())
+	st, err := fakeSystemProc(t, healthyProc).Collect(context.Background())
 	if err != nil {
 		t.Fatalf("Collect: %v", err)
 	}
@@ -72,7 +72,7 @@ func TestSystemCollectErrors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, err := fakeProc(t, tt.files).Collect(context.Background()); err == nil {
+			if _, err := fakeSystemProc(t, tt.files).Collect(context.Background()); err == nil {
 				t.Error("expected an error")
 			}
 		})
@@ -80,7 +80,7 @@ func TestSystemCollectErrors(t *testing.T) {
 }
 
 func TestCPUSampleAndPercent(t *testing.T) {
-	s, err := fakeProc(t, healthyProc).CPUSample()
+	s, err := fakeSystemProc(t, healthyProc).CPUSample()
 	if err != nil {
 		t.Fatal(err)
 	}

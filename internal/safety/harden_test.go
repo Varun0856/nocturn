@@ -62,3 +62,10 @@ func TestRawDevicesNeedApproval(t *testing.T) {
 		})
 	}
 }
+
+func TestTheKernelLogCommandIsReadOnly(t *testing.T) {
+	const cmd = "journalctl -k -b -n 1000 --no-pager -o short-iso"
+	if got := Classify(cmd); got.Level != Read {
+		t.Errorf("Classify(%q) = %s (%s); the kernel collector needs it to be read-only", cmd, got.Level, got.Reason)
+	}
+}

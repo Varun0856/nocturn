@@ -110,7 +110,6 @@ func Detect(snap collector.Snapshot, cfg Config) []Finding {
 	}
 	out = append(out, containerFindings(snap.Containers, cfg.IgnoreContainers)...)
 	out = append(out, unitFindings(snap.Units, cfg.IgnoreUnits)...)
-	out = append(out, unitFindings(snap.Units, cfg.IgnoreUnits)...)
 	out = append(out, extraFindings(snap, cfg)...)
 	out = append(out, errorFindings(snap.Errors)...)
 

@@ -55,6 +55,20 @@ findings, so it works in scripts and monitoring checks:
 nocturn doctor --json | jq '.findings[] | select(.severity == "critical")'
 ```
 
+## What it looks at
+
+CPU, memory, disk and load; every real filesystem including inode usage;
+processes and who owns each listening port; TCP connection states; how long
+work is stalling for CPU, memory or disk (pressure stall information); Docker
+and Podman containers; systemd services; and the kernel log for out-of-memory
+kills, crashes, hung tasks and disk errors. All of it is read from `/proc` or
+with read-only commands.
+
+Two things depend on permissions: kernel messages need access to the journal
+(root, or the `systemd-journal` or `adm` group), and the owner of a listening
+port is only visible for processes you may inspect (run as root to see all).
+`nocturn status` says so when something is not available.
+
 ### The AI
 
 ```
