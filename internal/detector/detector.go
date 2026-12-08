@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Varun0856/nocturn/internal/collector"
 )
@@ -69,6 +70,16 @@ type Config struct {
 	LoadWarn, LoadCrit float64  // 5-minute load average per CPU
 	IgnoreContainers   []string // wildcard patterns (see path.Match) for containers that never raise findings
 	IgnoreUnits        []string // the same for systemd units
+	// Settings for the findings that come from the wider collectors. A value
+	// of 0 turns a rule off. The config file cannot set these yet.
+	InodeWarn, InodeCrit       float64       // percent of a filesystem's inodes in use
+	PSICPUWarn, PSICPUCrit     float64       // CPU pressure: percent of the last 10 seconds
+	PSIMemWarn, PSIMemCrit     float64       // memory pressure
+	PSIIOWarn, PSIIOCrit       float64       // disk pressure
+	ProcMemWarn, ProcMemCrit   float64       // percent of all memory one process holds
+	ZombieWarn                 int           // how many zombie processes
+	CloseWaitWarn, SynRecvWarn int           // TCP connections stuck in those states
+	KernelWindow               time.Duration // how far back kernel events still count
 }
 
 // DefaultConfig returns thresholds that suit most servers.
@@ -78,6 +89,15 @@ func DefaultConfig() Config {
 		MemWarn: 80, MemCrit: 90,
 		DiskWarn: 85, DiskCrit: 95,
 		LoadWarn: 1.5, LoadCrit: 3.0,
+
+		InodeWarn: 90, InodeCrit: 98,
+		PSICPUWarn: 40, PSICPUCrit: 80,
+		PSIMemWarn: 10, PSIMemCrit: 30,
+		PSIIOWarn: 20, PSIIOCrit: 50,
+		ProcMemWarn: 50, ProcMemCrit: 70,
+		ZombieWarn:    10,
+		CloseWaitWarn: 100, SynRecvWarn: 100,
+		KernelWindow: 24 * time.Hour,
 	}
 }
 
@@ -90,6 +110,8 @@ func Detect(snap collector.Snapshot, cfg Config) []Finding {
 	}
 	out = append(out, containerFindings(snap.Containers, cfg.IgnoreContainers)...)
 	out = append(out, unitFindings(snap.Units, cfg.IgnoreUnits)...)
+	out = append(out, unitFindings(snap.Units, cfg.IgnoreUnits)...)
+	out = append(out, extraFindings(snap, cfg)...)
 	out = append(out, errorFindings(snap.Errors)...)
 
 	slices.SortFunc(out, func(a, b Finding) int {

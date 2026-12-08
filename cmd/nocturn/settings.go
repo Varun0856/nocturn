@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"runtime"
 	"time"
 
 	"github.com/Varun0856/nocturn/internal/config"
@@ -45,21 +44,20 @@ func loadSettings() (settings, error) {
 	return settings{file: f, path: path, found: found}, nil
 }
 
-// detector turns the file's thresholds and ignore lists into detector settings.
+// detector turns the file's thresholds and ignore lists into detector
+// settings. Thresholds the file cannot set yet keep their defaults.
 func (s settings) detector() detector.Config {
 	t := s.file.Thresholds
-	cpus := t.CPUs
-	if cpus <= 0 {
-		cpus = runtime.NumCPU()
+	cfg := detector.DefaultConfig()
+	if t.CPUs > 0 {
+		cfg.CPUs = t.CPUs
 	}
-	return detector.Config{
-		CPUs:    cpus,
-		MemWarn: t.MemoryWarn, MemCrit: t.MemoryCrit,
-		DiskWarn: t.DiskWarn, DiskCrit: t.DiskCrit,
-		LoadWarn: t.LoadWarn, LoadCrit: t.LoadCrit,
-		IgnoreContainers: s.file.Ignore.Containers,
-		IgnoreUnits:      s.file.Ignore.Units,
-	}
+	cfg.MemWarn, cfg.MemCrit = t.MemoryWarn, t.MemoryCrit
+	cfg.DiskWarn, cfg.DiskCrit = t.DiskWarn, t.DiskCrit
+	cfg.LoadWarn, cfg.LoadCrit = t.LoadWarn, t.LoadCrit
+	cfg.IgnoreContainers = s.file.Ignore.Containers
+	cfg.IgnoreUnits = s.file.Ignore.Units
+	return cfg
 }
 
 func (s settings) refresh() time.Duration { return s.file.RefreshInterval() }

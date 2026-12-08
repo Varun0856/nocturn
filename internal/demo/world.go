@@ -28,12 +28,9 @@ const HostName = "demo-server (demo)"
 // DetectorConfig is the detector setting the demo uses: the usual
 // thresholds on a pretend four-CPU machine.
 func DetectorConfig() detector.Config {
-	return detector.Config{
-		CPUs:    4,
-		MemWarn: 80, MemCrit: 90,
-		DiskWarn: 85, DiskCrit: 95,
-		LoadWarn: 1.5, LoadCrit: 3,
-	}
+	cfg := detector.DefaultConfig()
+	cfg.CPUs = 4 // a pretend four-CPU machine
+	return cfg
 }
 
 type container struct {
