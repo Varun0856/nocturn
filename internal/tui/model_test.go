@@ -133,9 +133,7 @@ func testModelAt(t *testing.T, r Reading, opts ...func(*Deps)) (Model, *fakes) {
 			return f.logText, f.logErr
 		},
 		History: func() ([]audit.Entry, error) { return f.history, f.historyErr },
-		Detect: detector.Config{
-			CPUs: 4, MemWarn: 80, MemCrit: 90, DiskWarn: 85, DiskCrit: 95, LoadWarn: 1.5, LoadCrit: 3,
-		},
+		Detect:  testDetectConfig(),
 		Refresh: time.Second,
 		Host:    "testbox",
 		Model:   "tiny",
@@ -462,7 +460,7 @@ func TestActionsAreRefusedForOddNames(t *testing.T) {
 
 func TestActionKeysDoNothingOnOverviewOrHistory(t *testing.T) {
 	m, f := testModel(t)
-	for _, tab := range []string{"1", "4"} {
+	for _, tab := range []string{"1", "6"} {
 		m = keys(m, tab)
 		for _, k := range []string{"R", "S", "s", "l", "f"} {
 			if _, cmd := send(m, press(k)); cmd != nil {
@@ -643,7 +641,7 @@ func TestHistoryTab(t *testing.T) {
 		{Time: time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC), Command: "docker restart api", Level: "write", Decision: "approved"},
 		{Time: time.Date(2026, 12, 6, 9, 5, 0, 0, time.UTC), Command: "uptime", Level: "read", Decision: "auto"},
 	}
-	m, cmd := send(m, press("4"))
+	m, cmd := send(m, press("6"))
 	if cmd == nil {
 		t.Fatal("opening the tab should load the history")
 	}
@@ -651,7 +649,7 @@ func TestHistoryTab(t *testing.T) {
 
 	m, _ = send(m, cmd())
 	out := view(m)
-	mustContain(t, out, "History · 1/2", "WHEN", "DECISION", "LEVEL", "COMMAND", "approved", "auto", "write", "read", "4 History (2)")
+	mustContain(t, out, "History · 1/2", "WHEN", "DECISION", "LEVEL", "COMMAND", "approved", "auto", "write", "read", "6 History (2)")
 	if strings.Index(out, "uptime") > strings.Index(out, "docker restart api") {
 		t.Errorf("the newest entry should come first:\n%s", out)
 	}
@@ -659,15 +657,15 @@ func TestHistoryTab(t *testing.T) {
 
 func TestHistoryStates(t *testing.T) {
 	m, _ := testModel(t, func(d *Deps) { d.History = nil })
-	mustContain(t, view(keys(m, "4")), "history needs the audit log")
+	mustContain(t, view(keys(m, "6")), "history needs the audit log")
 
 	m, f := testModel(t)
-	m, cmd := send(m, press("4"))
+	m, cmd := send(m, press("6"))
 	m, _ = send(m, cmd())
 	mustContain(t, view(m), "no commands have been run yet")
 
 	f.historyErr = errors.New("audit: unreadable entry")
-	m, cmd = send(m, press("4"))
+	m, cmd = send(m, press("6"))
 	m, _ = send(m, cmd())
 	mustContain(t, view(m), "unreadable entry")
 }
@@ -1049,7 +1047,7 @@ func TestNoLineIsWiderThanTheWindowOnAnyScreen(t *testing.T) {
 		}
 
 		check("overview", m)
-		m2, cmd := send(m, press("4"))
+		m2, cmd := send(m, press("6"))
 		m2, _ = send(m2, cmd())
 		check("history", m2)
 		check("containers", keys(m, "2"))
@@ -1105,7 +1103,7 @@ func TestMachineTextCannotInjectEscapeCodes(t *testing.T) {
 		"containers": keys(m, "2"),
 		"services":   keys(m, "3"),
 	}
-	m4, cmd := send(m, press("4"))
+	m4, cmd := send(m, press("6"))
 	screens["history"], _ = send(m4, cmd())
 
 	// The log viewer refuses odd names, so it is checked with a normal name

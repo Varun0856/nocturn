@@ -166,6 +166,11 @@ func (w *World) Sample(_ context.Context) (collector.Snapshot, float64) {
 	for _, u := range w.units {
 		snap.Units = append(snap.Units, collector.Unit{Name: u.name, Description: u.desc, Active: u.active, Sub: u.sub})
 	}
+	snap.Processes = w.processes(t)
+	snap.Network = w.network(t)
+	snap.Filesystems = w.filesystems()
+	snap.Pressure, snap.HavePressure = w.pressure(t), true
+	snap.KernelEvents = w.kernelEvents()
 	return snap, cpu
 }
 
@@ -244,6 +249,10 @@ func (w *World) Run(_ context.Context, command string) (string, error) {
 		return "Filesystem      Size  Used Avail Use% Mounted on\n/dev/nvme0n1p2  200G  176G   24G  88% /\n", nil
 	case f[0] == "du":
 		return "6.4G\t/var/log\n", nil
+	case f[0] == "free":
+		return "               total        used        free      shared  buff/cache   available\n" +
+			"Mem:           15990       14120         310         120        1560         980\n" +
+			"Swap:           2047        2040           7\n", nil
 	}
 	return "", fmt.Errorf("demo: %q is not simulated; the demo only knows the commands it suggests, and a few basics such as docker ps, uptime and df", command)
 }
@@ -415,6 +424,15 @@ func (w *World) Explain(ctx context.Context, findings []detector.Finding) (advis
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
+	has := func(id string) bool {
+		for _, f := range findings {
+			if f.ID == id {
+				return true
+			}
+		}
+		return false
+	}
+
 	type step struct{ command, reason string }
 	var parts, causes []string
 	var steps []step
@@ -433,20 +451,31 @@ func (w *World) Explain(ctx context.Context, findings []detector.Finding) (advis
 			steps = append(steps, step{"systemctl restart nginx.service", "start nginx"})
 		}
 	}
-	if w.container("postgres").state != "running" {
-		parts = append(parts, "the postgres container was killed (exit code 137, often the out-of-memory killer), so api cannot reach its database and keeps restarting.")
-		causes = append(causes, "postgres was killed, probably by the out-of-memory killer")
+
+	oom := has("kernel-oom:postgres")
+	switch {
+	case w.container("postgres").state != "running":
+		if oom {
+			ago := durationText(w.now().Sub(w.oomTime()))
+			parts = append(parts, "the kernel's out-of-memory killer killed postgres "+ago+" ago (the kernel log shows it, and the container exited with code 137), so api cannot reach its database and keeps restarting.")
+			causes = append(causes, "postgres was killed by the kernel for lack of memory")
+		} else {
+			parts = append(parts, "the postgres container was killed (exit code 137, often the out-of-memory killer), so api cannot reach its database and keeps restarting.")
+			causes = append(causes, "postgres was killed, probably by the out-of-memory killer")
+		}
 		steps = append(steps,
 			step{"docker logs --tail 20 postgres", "see why postgres stopped"},
 			step{"docker start postgres", "start the database again; api recovers by itself"})
+	case oom:
+		parts = append(parts, "postgres is running again, but the kernel killed it for lack of memory earlier, so it can happen again.")
+		causes = append(causes, "the machine is short of memory")
+		steps = append(steps, step{"free -m", "see how much memory is left"})
 	}
-	for _, f := range findings {
-		if f.ID == "disk" {
-			parts = append(parts, "the disk is 88% full.")
-			causes = append(causes, "logs or data have filled the disk")
-			steps = append(steps, step{"du -sh /var/log", "see how much space the logs use"})
-			break
-		}
+
+	if has("disk") {
+		parts = append(parts, "the disk is 88% full.")
+		causes = append(causes, "logs or data have filled the disk")
+		steps = append(steps, step{"du -sh /var/log", "see how much space the logs use"})
 	}
 
 	summary := "Nothing the demo set up is broken any more. Nice work."

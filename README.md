@@ -55,6 +55,13 @@ findings, so it works in scripts and monitoring checks:
 nocturn doctor --json | jq '.findings[] | select(.severity == "critical")'
 ```
 
+The dashboard has six tabs: **Overview**, **Containers**, **Services**,
+**Processes** (sort, tree view, full command of the selected process),
+**Network** (every listening port and whether other machines can reach it) and
+**History** (every command that ran, from the audit log). On the overview, the
+_Waiting_ line shows how long work stalled for CPU, memory or disk, which says
+more about "is it slow?" than "is it busy?". Press `?` for every key.
+
 ## What it looks at
 
 CPU, memory, disk and load; every real filesystem including inode usage;

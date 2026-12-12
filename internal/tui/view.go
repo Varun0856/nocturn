@@ -55,6 +55,10 @@ func (m Model) bodyLines(w, avail int) []string {
 		return m.containersLines(w, avail)
 	case tabServices:
 		return m.servicesLines(w, avail)
+	case tabProcesses:
+		return m.processesLines(w, avail)
+	case tabNetwork:
+		return m.networkLines(w, avail)
 	case tabHistory:
 		return m.historyLines(w, avail)
 	}
@@ -117,11 +121,16 @@ func (m Model) healthBadge() string {
 func (m Model) tabLabel(i int, counts bool) string {
 	label := fmt.Sprintf(" %d %s", i+1, tabNames[i])
 	if counts {
+		snap := m.reading.Snapshot
 		switch tabID(i) {
 		case tabContainers:
-			label += fmt.Sprintf(" (%d)", len(m.reading.Snapshot.Containers))
+			label += fmt.Sprintf(" (%d)", len(snap.Containers))
 		case tabServices:
-			label += fmt.Sprintf(" (%d)", len(m.reading.Snapshot.Units))
+			label += fmt.Sprintf(" (%d)", len(snap.Units))
+		case tabProcesses:
+			label += fmt.Sprintf(" (%d)", len(snap.Processes))
+		case tabNetwork:
+			label += fmt.Sprintf(" (%d)", len(snap.Network.Listeners))
 		case tabHistory:
 			if m.historyLoaded {
 				label += fmt.Sprintf(" (%d)", len(m.history))
@@ -187,6 +196,10 @@ func (m Model) keyHints() string {
 	switch m.tab {
 	case tabContainers, tabServices:
 		return "↑↓ select   l logs   R restart   S stop   s start   f problems   e explain   ? help   q quit"
+	case tabProcesses:
+		return "↑↓ select   c cpu   m memory   p pid   t tree   f kernel threads   e explain   ? help   q quit"
+	case tabNetwork:
+		return "↑↓ select   f reachable only   tab switch   e explain   ? help   q quit"
 	case tabHistory:
 		return "↑↓ scroll   tab switch   e explain   ? help   q quit"
 	}

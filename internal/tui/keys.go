@@ -82,7 +82,7 @@ func (m Model) onTabsKey(key string) (tea.Model, tea.Cmd) {
 		return m.switchTab((int(m.tab) + 1) % int(numTabs))
 	case "shift+tab", "left":
 		return m.switchTab((int(m.tab) + int(numTabs) - 1) % int(numTabs))
-	case "1", "2", "3", "4":
+	case "1", "2", "3", "4", "5", "6":
 		return m.switchTab(int(key[0] - '1'))
 	case "r":
 		if !m.refreshing {
@@ -111,7 +111,13 @@ func (m Model) onTabsKey(key string) (tea.Model, tea.Cmd) {
 	case "end", "G":
 		return m.moveCursor(bottom), nil
 	}
-	if m.tab == tabHistory {
+
+	switch m.tab {
+	case tabProcesses:
+		return m.onProcessKey(key)
+	case tabNetwork:
+		return m.onNetworkKey(key)
+	case tabHistory:
 		return m, nil
 	}
 
@@ -131,6 +137,34 @@ func (m Model) onTabsKey(key string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// onProcessKey handles the keys of the Processes tab: sorting, the tree and
+// the kernel thread filter. The tab only looks; it never changes anything.
+func (m Model) onProcessKey(key string) (tea.Model, tea.Cmd) {
+	switch key {
+	case "c":
+		m.procSort, m.procTree = sortCPU, false
+	case "m":
+		m.procSort, m.procTree = sortMemory, false
+	case "p":
+		m.procSort, m.procTree = sortPID, false
+	case "t":
+		m.procTree = !m.procTree
+	case "f":
+		m.showKernelThreads = !m.showKernelThreads
+	default:
+		return m, nil
+	}
+	return m.syncProcessCursor(), nil
+}
+
+func (m Model) onNetworkKey(key string) (tea.Model, tea.Cmd) {
+	if key == "f" {
+		m.onlyExposed = !m.onlyExposed
+		m.cursor[tabNetwork] = 0
+	}
+	return m, nil
+}
+
 func (m Model) switchTab(i int) (tea.Model, tea.Cmd) {
 	m.tab = tabID(i)
 	if m.tab == tabHistory && m.deps.History != nil {
@@ -146,6 +180,11 @@ func (m Model) moveCursor(delta int) Model {
 		return m
 	}
 	m.cursor[m.tab] = max(min(m.cursor[m.tab]+delta, n-1), 0)
+	if m.tab == tabProcesses {
+		// Remember which process this is, so a refresh does not move the selection.
+		rows := m.processList()
+		m.procPID = rows[clampCursor(m.cursor[tabProcesses], len(rows))].PID
+	}
 	return m
 }
 

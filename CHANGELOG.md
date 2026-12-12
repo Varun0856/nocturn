@@ -32,6 +32,9 @@ change behaviour.
 - Processes (with CPU and memory), listening ports with their owners and exposure, TCP connection states, all real filesystems with inode usage, pressure stall information, and kernel events (OOM kills, crashes, hung tasks, disk I/O errors).
 - New findings: filesystem and inode pressure, memory/disk/CPU pressure, zombie pile-ups, a process holding most of the memory, connections stuck in CLOSE_WAIT or SYN_RECV, and kernel events.
 - `nocturn status` and `status --json` show all of the above. Command lines in JSON output have secrets masked.
+- Dashboard: Processes tab (sort, tree, kernel-thread filter, selection that follows the process) and Network tab (listeners, owners, exposure, risky open database ports).
+- Overview: pressure ("Waiting") line, a Disks panel with inode warnings, and a summary of processes, network and kernel events.
+- Demo: processes, ports, disks, pressure and a kernel OOM event, so the explanation cites evidence.
 
 ### Security
 

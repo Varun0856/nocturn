@@ -68,11 +68,22 @@ const (
 	tabOverview tabID = iota
 	tabContainers
 	tabServices
+	tabProcesses
+	tabNetwork
 	tabHistory
 	numTabs
 )
 
-var tabNames = [numTabs]string{"Overview", "Containers", "Services", "History"}
+var tabNames = [numTabs]string{"Overview", "Containers", "Services", "Processes", "Network", "History"}
+
+// procSort is how the process list is ordered.
+type procSort int
+
+const (
+	sortCPU procSort = iota
+	sortMemory
+	sortPID
+)
 
 const (
 	histLen       = 120     // CPU samples kept for the sparkline
@@ -141,6 +152,12 @@ type Model struct {
 	cursor       [numTabs]int
 	onlyProblems bool
 	help         bool
+
+	procSort          procSort
+	procTree          bool
+	showKernelThreads bool
+	procPID           int // the process under the cursor, so the selection follows it when the list reorders
+	onlyExposed       bool
 
 	asking    bool
 	advice    *advisor.Advice
@@ -256,12 +273,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case readingMsg:
 		m.refreshing = false
-		m.reading, m.haveReading = Reading(msg), true
+		r := Reading(msg)
+		// Command lines often carry passwords, so they are masked once, here,
+		// before anything can draw them.
+		r.Snapshot.Processes = maskProcesses(r.Snapshot.Processes)
+		m.reading, m.haveReading = r, true
 		m.findings = detector.Detect(m.reading.Snapshot, m.deps.Detect)
 		if m.reading.HasCPU {
 			m.cpuHist = pushSample(m.cpuHist, m.reading.CPUPercent)
 		}
-		return m, nil
+		return m.syncProcessCursor(), nil
 
 	case adviceMsg:
 		m.asking = false

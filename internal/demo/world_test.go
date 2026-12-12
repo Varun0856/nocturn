@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Varun0856/nocturn/internal/audit"
+	"github.com/Varun0856/nocturn/internal/collector"
 	"github.com/Varun0856/nocturn/internal/detector"
 	"github.com/Varun0856/nocturn/internal/engine"
 	"github.com/Varun0856/nocturn/internal/safety"
@@ -48,7 +49,10 @@ func run(t *testing.T, w *World, command string) string {
 func TestTheDemoStartsWithItsStory(t *testing.T) {
 	w, _ := newWorld(t)
 	got := problems(t, w)
-	want := []string{"unit-failed:nginx.service", "container-restarting:api", "container-exited:postgres", "disk"}
+	want := []string{
+		"unit-failed:nginx.service", "container-restarting:api", "container-exited:postgres",
+		"disk", "kernel-oom:postgres",
+	}
 	if len(got) != len(want) {
 		t.Fatalf("findings = %v, want exactly %v", got, want)
 	}
@@ -62,7 +66,7 @@ func TestTheDemoStartsWithItsStory(t *testing.T) {
 func TestTheStoryIsStableOverTime(t *testing.T) {
 	w, c := newWorld(t)
 	for i := 0; i < 300; i++ {
-		if got := problems(t, w); len(got) != 4 {
+		if got := problems(t, w); len(got) != 5 {
 			t.Fatalf("after %v there are %d findings: %v (the demo must not flap)", time.Duration(i)*7*time.Second, len(got), got)
 		}
 		c.advance(7 * time.Second)
@@ -149,8 +153,10 @@ func TestEverythingCanBeFixed(t *testing.T) {
 	run(t, w, "systemctl stop apache2.service")
 	run(t, w, "systemctl restart nginx.service")
 	run(t, w, "docker start postgres")
-	if got := problems(t, w); len(got) != 1 || !got["disk"] {
-		t.Errorf("only the disk should be left: %v", got)
+	// The disk is still full, and the kernel log still says what happened.
+	got := problems(t, w)
+	if len(got) != 2 || !got["disk"] || !got["kernel-oom:postgres"] {
+		t.Errorf("only the disk and the OOM record should be left: %v", got)
 	}
 }
 
@@ -398,5 +404,105 @@ func TestDurationAndStatusText(t *testing.T) {
 		if got := durationText(d); got != want {
 			t.Errorf("durationText(%v) = %q, want %q", d, got, want)
 		}
+	}
+}
+
+func TestTheMachineHasEverythingTheDashboardShows(t *testing.T) {
+	w, _ := newWorld(t)
+	snap, _ := w.Sample(context.Background())
+
+	if len(snap.Processes) < 10 || len(snap.Filesystems) != 3 || !snap.HavePressure || snap.Network.TCP == nil || len(snap.KernelEvents) != 1 {
+		t.Fatalf("snapshot is missing data: %d processes, %d filesystems, pressure %v, network %v, %d kernel events",
+			len(snap.Processes), len(snap.Filesystems), snap.HavePressure, snap.Network.TCP != nil, len(snap.KernelEvents))
+	}
+
+	// The crash-looping api is a hungry process with a password in its command line.
+	var api *collector.Process
+	for i, p := range snap.Processes {
+		if p.Name == "api" {
+			api = &snap.Processes[i]
+		}
+	}
+	if api == nil || api.CPUPercent < 20 || !strings.Contains(api.Cmdline, "s3cr3t-demo") {
+		t.Errorf("api = %+v", api)
+	}
+}
+
+func TestPortEightyChangesHands(t *testing.T) {
+	w, _ := newWorld(t)
+	owner := func() string {
+		snap, _ := w.Sample(context.Background())
+		for _, l := range snap.Network.Listeners {
+			if l.Port == 80 {
+				return l.Process
+			}
+		}
+		return ""
+	}
+	if got := owner(); got != "apache2" {
+		t.Fatalf("port 80 belongs to %q, want apache2", got)
+	}
+	run(t, w, "systemctl stop apache2.service")
+	if got := owner(); got != "" {
+		t.Errorf("port 80 should be free, belongs to %q", got)
+	}
+	run(t, w, "systemctl restart nginx.service")
+	if got := owner(); got != "nginx" {
+		t.Errorf("port 80 belongs to %q, want nginx", got)
+	}
+}
+
+func TestPostgresIsOpenToEveryoneOnceItIsBack(t *testing.T) {
+	w, _ := newWorld(t)
+	listening := func() *collector.Listener {
+		snap, _ := w.Sample(context.Background())
+		for i, l := range snap.Network.Listeners {
+			if l.Port == 5432 {
+				return &snap.Network.Listeners[i]
+			}
+		}
+		return nil
+	}
+	if listening() != nil {
+		t.Fatal("nothing listens on 5432 while postgres is down")
+	}
+	run(t, w, "docker start postgres")
+	if l := listening(); l == nil || !l.Exposed() {
+		t.Errorf("docker publishes postgres on every interface: %+v", l)
+	}
+}
+
+func TestTheExplanationCitesTheKernelAndFollowsTheFix(t *testing.T) {
+	w, _ := newWorld(t)
+	snap, _ := w.Sample(context.Background())
+	advice, err := w.Explain(context.Background(), detector.Detect(snap, DetectorConfig()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(advice.Summary, "out-of-memory killer killed postgres") {
+		t.Errorf("the summary should cite the kernel log: %q", advice.Summary)
+	}
+
+	run(t, w, "docker start postgres")
+	snap, _ = w.Sample(context.Background())
+	advice, _ = w.Explain(context.Background(), detector.Detect(snap, DetectorConfig()))
+	if !strings.Contains(advice.Summary, "can happen again") {
+		t.Errorf("once postgres is back the risk of a repeat remains: %q", advice.Summary)
+	}
+	found := false
+	for _, s := range advice.Suggestions {
+		if s.Command == "free -m" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("it should suggest checking memory: %+v", advice.Suggestions)
+	}
+}
+
+func TestFreeIsSimulated(t *testing.T) {
+	w, _ := newWorld(t)
+	if out := run(t, w, "free -m"); !strings.Contains(out, "Mem:") {
+		t.Errorf("output:\n%s", out)
 	}
 }

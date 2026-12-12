@@ -164,7 +164,7 @@ func (m Model) helpLines(w, avail int) []string {
 	key := func(keys, what string) string { return fmt.Sprintf("  %-16s %s", keys, what) }
 	lines := []string{
 		bold("Move around"),
-		key("tab  shift+tab", "next / previous tab (or press 1-4)"),
+		key("tab  shift+tab", "next / previous tab (or press 1-6)"),
 		key("↑ ↓   j k", "move the selection"),
 		key("pgup  pgdn", "move a page"),
 		key("g  G", "first / last"),
@@ -174,6 +174,14 @@ func (m Model) helpLines(w, avail int) []string {
 		key("R  S  s", "restart, stop, start the selected one (asks first)"),
 		key("f", "show only problems"),
 		"",
+		bold("Processes"),
+		key("c  m  p", "sort by CPU, memory or pid"),
+		key("t", "show the process tree"),
+		key("f", "show or hide kernel threads"),
+		"",
+		bold("Network"),
+		key("f", "show only what other machines can reach"),
+		"",
 		bold("Anywhere"),
 		key("e", "explain the findings with your local model"),
 		key("r", "refresh now"),
@@ -181,7 +189,7 @@ func (m Model) helpLines(w, avail int) []string {
 		key("q  ctrl+c", "quit"),
 		"",
 		dim("Anything that changes the machine asks for your approval first,"),
-		dim("and every decision is written to the audit log (tab 4)."),
+		dim("and every decision is written to the audit log (tab 6)."),
 	}
 	if m.height > 0 {
 		lines = limitLines(lines, max(avail-2, 1))
