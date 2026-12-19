@@ -1,6 +1,6 @@
 module github.com/Varun0856/nocturn
 
-go 1.26.11
+go 1.27.5
 
 require (
 	charm.land/bubbletea/v2 v2.2.0
