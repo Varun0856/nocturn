@@ -30,7 +30,7 @@ func demoCommand(ctx context.Context, args []string, out io.Writer) error {
 	deps := tui.Deps{
 		Collect: func(ctx context.Context) tui.Reading {
 			snap, cpu := world.Sample(ctx)
-			return tui.Reading{Snapshot: snap, CPUPercent: cpu, HasCPU: true}
+			return tui.Reading{Snapshot: snap, CPUPercent: cpu, HasCPU: true, Trends: world.Trends()}
 		},
 		Explain: world.Explain,
 		Run:     eng.Execute,

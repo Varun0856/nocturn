@@ -60,12 +60,13 @@ func (c *cpuMeter) read() (float64, bool) {
 	return pct, true
 }
 
-func newReader() func(context.Context) tui.Reading {
+func newReader(history *historySource, cfg detector.Config) func(context.Context) tui.Reading {
 	collectors := collector.Default()
 	meter := newCPUMeter(collector.NewSystemCollector())
 	return func(ctx context.Context) tui.Reading {
 		r := tui.Reading{Snapshot: collectors.Collect(ctx)}
 		r.CPUPercent, r.HasCPU = meter.read()
+		r.Trends = history.Trends(time.Now(), cfg)
 		return r
 	}
 }
@@ -124,13 +125,18 @@ func dashboardCommand(ctx context.Context, args []string, out io.Writer) error {
 	}
 	defer closer.Close()
 
+	// With the agent's history, slow trends appear among the findings.
+	cfg := st.detector()
+	history := newHistorySource(historyPath(st))
+	defer history.Close()
+
 	host, _ := os.Hostname()
 	deps := tui.Deps{
-		Collect: newReader(),
+		Collect: newReader(history, cfg),
 		Run:     eng.Execute,
 		Logs:    newLogReader(),
 		History: newHistoryReader(),
-		Detect:  st.detector(),
+		Detect:  cfg,
 		Refresh: st.refresh(),
 		Host:    host,
 	}
@@ -138,18 +144,18 @@ func dashboardCommand(ctx context.Context, args []string, out io.Writer) error {
 	// A model is optional: without one the dashboard still works, and
 	// pressing "e" explains how to set one up.
 	if st.llmConfigured() {
-		cfg, err := st.llm()
+		llmCfg, err := st.llm()
 		if err != nil {
 			return err
 		}
 		provider, err := llm.NewOllama(llm.OllamaConfig{
-			BaseURL: cfg.URL, Model: cfg.Model, AllowRemote: cfg.AllowRemote,
+			BaseURL: llmCfg.URL, Model: llmCfg.Model, AllowRemote: llmCfg.AllowRemote,
 		})
 		if err != nil {
 			return err
 		}
 		deps.Explain = newDashboardExplainer(advisor.New(provider), newLogFetcher())
-		deps.Model = cfg.Model
+		deps.Model = llmCfg.Model
 	}
 
 	p := tea.NewProgram(tui.New(deps), tea.WithContext(ctx))

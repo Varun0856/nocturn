@@ -26,7 +26,8 @@ import (
 type Reading struct {
 	Snapshot   collector.Snapshot
 	CPUPercent float64
-	HasCPU     bool // false until CPU use could be measured
+	HasCPU     bool               // false until CPU use could be measured
+	Trends     []detector.Finding // slow problems found from the agent's history, if there is any
 }
 
 // Deps is everything the dashboard needs from the outside world.
@@ -278,7 +279,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// before anything can draw them.
 		r.Snapshot.Processes = maskProcesses(r.Snapshot.Processes)
 		m.reading, m.haveReading = r, true
-		m.findings = detector.Detect(m.reading.Snapshot, m.deps.Detect)
+		m.findings = detector.Merge(detector.Detect(m.reading.Snapshot, m.deps.Detect), m.reading.Trends)
 		if m.reading.HasCPU {
 			m.cpuHist = pushSample(m.cpuHist, m.reading.CPUPercent)
 		}

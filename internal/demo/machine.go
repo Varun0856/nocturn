@@ -18,6 +18,7 @@ func (w *World) oomTime() time.Time { return w.start.Add(-14 * time.Minute) }
 // wave is a smooth value between 0 and amp, repeating about every 6.3*period seconds.
 func wave(t, period, amp float64) float64 { return amp * (1 + math.Sin(t/period)) / 2 }
 
+// #nosec G101 -- Fake credentials used only in simulated demo process output.
 const apiCommand = "/usr/bin/api --listen :8080 --db-url postgres://app:s3cr3t-demo@postgres:5432/app"
 
 // processes is the pretend process list. The crash-looping api shows up as a

@@ -499,3 +499,13 @@ func (w *World) Explain(ctx context.Context, findings []detector.Finding) (advis
 	}
 	return advice, nil
 }
+
+// Trends returns a slow problem the demo's "agent" would have noticed, so the
+// dashboard can show what history adds. It is canned, and says so.
+func (w *World) Trends() []detector.Finding {
+	return []detector.Finding{{
+		ID: "trend-disk-full:/", Severity: detector.Warning, Subject: "/",
+		Title:  "Filesystem / will be full in about 9 days at the current rate",
+		Detail: "It has been filling by 1.4 GiB a day over the last 3 days (demo data)",
+	}}
+}

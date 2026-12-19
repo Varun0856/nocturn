@@ -40,12 +40,12 @@ func explainCommand(ctx context.Context, in io.Reader, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	cfg, err := st.llm()
+	llmCfg, err := st.llm()
 	if err != nil {
 		return err
 	}
 	provider, err := llm.NewOllama(llm.OllamaConfig{
-		BaseURL: cfg.URL, Model: cfg.Model, AllowRemote: cfg.AllowRemote,
+		BaseURL: llmCfg.URL, Model: llmCfg.Model, AllowRemote: llmCfg.AllowRemote,
 	})
 	if err != nil {
 		return err
@@ -54,7 +54,12 @@ func explainCommand(ctx context.Context, in io.Reader, out io.Writer) error {
 	collectCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	snap := collector.Default().Collect(collectCtx)
 	cancel()
-	findings := detector.Detect(snap, st.detector())
+
+	// With the agent's history, slow trends join the findings.
+	detCfg := st.detector()
+	history := newHistorySource(historyPath(st))
+	defer history.Close()
+	findings := detector.Merge(detector.Detect(snap, detCfg), history.Trends(time.Now(), detCfg))
 
 	// One reader for everything: the approval prompt and the menu below must
 	// share it, or one could swallow input meant for the other.
@@ -69,7 +74,7 @@ func explainCommand(ctx context.Context, in io.Reader, out io.Writer) error {
 		fetch:  newLogFetcher(),
 		advise: advisor.New(provider),
 		run:    eng,
-		target: fmt.Sprintf("%s at %s", cfg.Model, cfg.URL),
+		target: fmt.Sprintf("%s at %s", llmCfg.Model, llmCfg.URL),
 	})
 }
 

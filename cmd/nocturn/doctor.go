@@ -40,8 +40,14 @@ func doctorCommand(ctx context.Context, args []string, out io.Writer) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
+	cfg := st.detector()
 	snap := collector.Default().Collect(ctx)
-	findings := detector.Detect(snap, st.detector())
+	findings := detector.Detect(snap, cfg)
+
+	// With the agent's history, slow trends join the findings.
+	history := newHistorySource(historyPath(st))
+	defer history.Close()
+	findings = detector.Merge(findings, history.Trends(time.Now(), cfg))
 
 	if *asJSON {
 		if err := writeDoctorJSON(out, findings); err != nil {
@@ -53,6 +59,7 @@ func doctorCommand(ctx context.Context, args []string, out io.Writer) error {
 			fetch = newLogFetcher()
 		}
 		report(ctx, out, findings, fetch)
+		printHistoryNote(out, history)
 	}
 
 	if _, code := summarize(findings); code != 0 {

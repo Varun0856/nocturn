@@ -506,3 +506,11 @@ func TestFreeIsSimulated(t *testing.T) {
 		t.Errorf("output:\n%s", out)
 	}
 }
+
+func TestTheDemoHasASlowTrendToo(t *testing.T) {
+	w, _ := newWorld(t)
+	got := w.Trends()
+	if len(got) != 1 || got[0].Severity != detector.Warning || !strings.Contains(got[0].Detail, "demo data") {
+		t.Errorf("trends = %+v", got)
+	}
+}

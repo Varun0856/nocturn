@@ -87,7 +87,7 @@ func TestProcessesTab(t *testing.T) {
 	if strings.Contains(out, "kthreadd") {
 		t.Errorf("kernel threads should be hidden by default:\n%s", out)
 	}
-	if !(indexOf(out, "/usr/bin/api") < indexOf(out, "postgres --password")) {
+	if indexOf(out, "/usr/bin/api") >= indexOf(out, "postgres --password") {
 		t.Errorf("the busiest process should come first:\n%s", out)
 	}
 }
@@ -120,14 +120,15 @@ func TestProcessSortKeys(t *testing.T) {
 	m = keys(m, "4", "m")
 	out := view(m)
 	mustContain(t, out, "by memory", "MEMORY▼")
-	if !(indexOf(out, "postgres --password") < indexOf(out, "/usr/bin/api")) {
+	if indexOf(out, "postgres --password") >= indexOf(out, "/usr/bin/api") {
 		t.Errorf("by memory, postgres (2 GiB) comes before api:\n%s", out)
 	}
 
 	m = keys(m, "p")
 	out = view(m)
 	mustContain(t, out, "by pid", "PID▲")
-	if !(indexOf(out, "/sbin/init") < indexOf(out, "[defunct]") && indexOf(out, "[defunct]") < indexOf(out, "postgres --password")) {
+	if indexOf(out, "/sbin/init") >= indexOf(out, "[defunct]") ||
+		indexOf(out, "[defunct]") >= indexOf(out, "postgres --password") {
 		t.Errorf("by pid should read 1, 99, 1187:\n%s", out)
 	}
 
@@ -141,7 +142,8 @@ func TestProcessTree(t *testing.T) {
 	out := view(m)
 	mustContain(t, out, "Processes · tree", "└ postgres: checkpointer")
 	// children follow their parent: init, then 99, 1187 and its child, then 2000
-	if !(indexOf(out, "postgres --password") < indexOf(out, "checkpointer") && indexOf(out, "checkpointer") < indexOf(out, "/usr/bin/api")) {
+	if indexOf(out, "postgres --password") >= indexOf(out, "checkpointer") ||
+		indexOf(out, "checkpointer") >= indexOf(out, "/usr/bin/api") {
 		t.Errorf("the tree is not in parent-then-child order:\n%s", out)
 	}
 	if strings.Contains(out, "▼") || strings.Contains(out, "▲") {
@@ -248,7 +250,7 @@ func TestNetworkTab(t *testing.T) {
 	mustContain(t, out, "Network · 4 listening · 41 connected", "PROTO", "LISTENING ON", "PROCESS", "REACHABLE FROM",
 		"0.0.0.0:80", "nginx (1210)", "other machines", "127.0.0.1:5432", "postgres (1187)", "this machine only",
 		"127.0.0.53:53")
-	if !(indexOf(out, "0.0.0.0:80") < indexOf(out, "127.0.0.1:5432")) {
+	if indexOf(out, "0.0.0.0:80") >= indexOf(out, "127.0.0.1:5432") {
 		t.Errorf("sockets reachable from other machines should come first:\n%s", out)
 	}
 	if !strings.Contains(out, " - ") && !strings.Contains(out, "-  ") {
