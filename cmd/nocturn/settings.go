@@ -44,8 +44,7 @@ func loadSettings() (settings, error) {
 	return settings{file: f, path: path, found: found}, nil
 }
 
-// detector turns the file's thresholds and ignore lists into detector
-// settings. Thresholds the file cannot set yet keep their defaults.
+// detector turns the file's thresholds and ignore lists into detector settings.
 func (s settings) detector() detector.Config {
 	t := s.file.Thresholds
 	cfg := detector.DefaultConfig()
@@ -55,9 +54,24 @@ func (s settings) detector() detector.Config {
 	cfg.MemWarn, cfg.MemCrit = t.MemoryWarn, t.MemoryCrit
 	cfg.DiskWarn, cfg.DiskCrit = t.DiskWarn, t.DiskCrit
 	cfg.LoadWarn, cfg.LoadCrit = t.LoadWarn, t.LoadCrit
+	cfg.InodeWarn, cfg.InodeCrit = t.InodesWarn, t.InodesCrit
+	cfg.PSICPUWarn, cfg.PSICPUCrit = t.PressureCPUWarn, t.PressureCPUCrit
+	cfg.PSIMemWarn, cfg.PSIMemCrit = t.PressureMemoryWarn, t.PressureMemoryCrit
+	cfg.PSIIOWarn, cfg.PSIIOCrit = t.PressureIOWarn, t.PressureIOCrit
+	cfg.ProcMemWarn, cfg.ProcMemCrit = t.ProcessMemoryWarn, t.ProcessMemoryCrit
+	cfg.ZombieWarn, cfg.CloseWaitWarn, cfg.SynRecvWarn = t.Zombies, t.CloseWait, t.SynRecv
+	cfg.KernelWindow = duration(t.KernelWindow)
+	cfg.DiskFullWarn, cfg.DiskFullCrit = duration(t.DiskFullWarn), duration(t.DiskFullCrit)
+	cfg.LeakGrowth, cfg.AnomalyZ = t.MemoryLeakGrowth, t.Anomaly
 	cfg.IgnoreContainers = s.file.Ignore.Containers
 	cfg.IgnoreUnits = s.file.Ignore.Units
 	return cfg
+}
+
+// duration reads a setting that has already been validated.
+func duration(s string) time.Duration {
+	d, _ := config.ParseDuration(s)
+	return d
 }
 
 func (s settings) refresh() time.Duration { return s.file.RefreshInterval() }

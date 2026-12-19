@@ -80,6 +80,10 @@ type Config struct {
 	ZombieWarn                 int           // how many zombie processes
 	CloseWaitWarn, SynRecvWarn int           // TCP connections stuck in those states
 	KernelWindow               time.Duration // how far back kernel events still count
+	// Trend rules, which need the agent's history. A value of 0 turns a rule off.
+	DiskFullWarn, DiskFullCrit time.Duration // how long until a filesystem fills up
+	LeakGrowth                 float64       // a process that steadily grew by this factor, e.g. 1.5
+	AnomalyZ                   float64       // how far from normal counts as unusual
 }
 
 // DefaultConfig returns thresholds that suit most servers.
@@ -98,6 +102,10 @@ func DefaultConfig() Config {
 		ZombieWarn:    10,
 		CloseWaitWarn: 100, SynRecvWarn: 100,
 		KernelWindow: 24 * time.Hour,
+
+		DiskFullWarn: 7 * 24 * time.Hour, DiskFullCrit: 24 * time.Hour,
+		LeakGrowth: 1.5,
+		AnomalyZ:   4,
 	}
 }
 
