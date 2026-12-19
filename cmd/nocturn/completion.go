@@ -17,6 +17,9 @@ var completionWords = map[string][]string{
 	"audit":      {"verify"},
 	"completion": {"bash", "zsh", "fish"},
 	"version":    {"--long"},
+	"agent":      {"run", "status", "unit"},
+	"trends":     {"--hours", "--json", "--db"},
+	"incidents":  {"--days", "--json", "--db"},
 }
 
 func completionCommand(args []string, out io.Writer) error {

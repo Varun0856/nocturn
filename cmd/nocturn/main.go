@@ -90,6 +90,18 @@ func commandList() []command {
 			func(_ context.Context, args []string, _ io.Reader, out io.Writer) error {
 				return helpCommand(args, out)
 			}},
+		{"agent", "record history in the background (trends, baselines, incidents)", usageAgent,
+			func(ctx context.Context, args []string, _ io.Reader, out io.Writer) error {
+				return agentCommand(ctx, args, out)
+			}},
+		{"trends", "show how the machine behaved over time", usageTrends,
+			func(_ context.Context, args []string, _ io.Reader, out io.Writer) error {
+				return trendsCommand(args, out)
+			}},
+		{"incidents", "list the problems the agent has seen, and for how long", usageIncidents,
+			func(_ context.Context, args []string, _ io.Reader, out io.Writer) error {
+				return incidentsCommand(args, out)
+			}},
 	}
 }
 

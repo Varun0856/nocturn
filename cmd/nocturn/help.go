@@ -137,6 +137,70 @@ const usageHelp = `Usage: nocturn help [command]
 Show help for nocturn, or for one command.
 `
 
+const usageAgent = `Usage: nocturn agent <run|status|unit>
+
+The agent is a small background service that records readings (CPU, memory,
+disks, pressure, the biggest programs, connections) and notes when each
+problem begins and ends. That memory lets nocturn do what a single look
+cannot:
+
+  - say that a disk will be full in 3 days at the current rate
+  - flag a program whose memory keeps climbing, a likely leak
+  - flag readings that are unusual for this time of day
+  - show when problems started and how long they lasted
+
+Subcommands:
+  run      record until stopped (Ctrl-C). Use it under systemd, see "unit".
+  status   show whether the agent is running and how much it has recorded
+  unit     print a systemd service file, to install the agent in the background
+
+Options for run and status:
+  --db FILE         the history database (default: metrics.db in the state directory)
+Options for run:
+  --interval 30s    how often to record (at least 5s)
+  --retention 14d   how long to keep history (at least 1h)
+Options for unit:
+  --binary PATH     where nocturn is installed (default /usr/bin/nocturn)
+
+To run it in the background:
+
+  nocturn agent unit | sudo tee /etc/systemd/system/nocturn-agent.service
+  sudo systemctl daemon-reload
+  sudo systemctl enable --now nocturn-agent
+
+The history is private to the user running the agent. With the service above
+that is root, so run "nocturn trends" and "nocturn doctor" as root (or give
+your user read access to /var/lib/nocturn). The history holds numbers and
+program names only: no command lines, logs or file contents.
+
+"nocturn agent status" exits with 3 if the agent is not running.
+`
+
+const usageTrends = `Usage: nocturn trends [--hours N] [--json] [--db FILE]
+
+Show how the machine has behaved over time: the latest, lowest, average and
+highest value of each reading, a small chart, and any slow problems the
+history reveals (a filling disk, a leaking program, unusual load). Needs the
+agent: see "nocturn help agent".
+
+Options:
+  --hours N    how far back to look (default 24)
+  --json       print machine-readable JSON
+  --db FILE    the history database
+`
+
+const usageIncidents = `Usage: nocturn incidents [--days N] [--json] [--db FILE]
+
+List the problems the agent has seen: when each began, how long it lasted, and
+how serious it was. Problems that are still there are marked "ongoing".
+Needs the agent: see "nocturn help agent".
+
+Options:
+  --days N     how far back to look (default 7)
+  --json       print machine-readable JSON
+  --db FILE    the history database
+`
+
 func printHelp(out io.Writer) {
 	list := ""
 	for _, c := range commandList() {
