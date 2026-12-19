@@ -68,6 +68,16 @@ jobs:
 
           for shell in bash zsh fish; do "$bin" completion "$shell" > /dev/null; done
           "$bin" completion bash | bash -n
+          # The agent: record for a few seconds, then read the history back.
+          db="$(mktemp -d)/metrics.db"
+          code=0
+          timeout 14 "$bin" agent run --interval 5s --db "$db" || code=$?
+          [ "$code" -eq 0 ] || [ "$code" -eq 124 ]   # 124 means "stopped by the timeout", which is what we want
+          "$bin" agent status --db "$db" || [ $? -eq 3 ]   # 3 means "not running": it was stopped
+          "$bin" trends --db "$db" > /dev/null
+          "$bin" trends --db "$db" --json | python3 -m json.tool > /dev/null
+          "$bin" incidents --db "$db" > /dev/null
+          "$bin" agent unit | grep -q "ExecStart="
 
   # Compiling for other systems catches platform-specific code that only
   # builds on Linux, such as the statfs problem we hit earlier.

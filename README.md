@@ -46,6 +46,9 @@ nocturn config init       # create a settings file (also: show, check, path)
 nocturn demo              # try it on a pretend broken server: nothing real is touched
 nocturn completion bash   # shell completion (also zsh, fish)
 nocturn help [command]
+nocturn agent run         # record history (run it under systemd: nocturn agent unit)
+nocturn trends            # how the machine behaved over time, and slow problems
+nocturn incidents         # when each problem began and how long it lasted
 ```
 
 `nocturn doctor` exits with 0 when healthy, 1 for warnings and 2 for critical
@@ -75,6 +78,32 @@ Two things depend on permissions: kernel messages need access to the journal
 (root, or the `systemd-journal` or `adm` group), and the owner of a listening
 port is only visible for processes you may inspect (run as root to see all).
 `nocturn status` says so when something is not available.
+
+## Memory: the agent
+
+A single look can say "memory is at 80%". It cannot say whether that is
+normal, or whether it was 60% yesterday. The agent is a small background
+service that records readings every 30 seconds, kept for 14 days, in one
+local file. With it, nocturn can tell you:
+
+- **a disk will be full in about 3 days** at the rate it has been filling,
+- **a program's memory has grown steadily** from 1.2 to 3.9 GiB over two days,
+  a likely leak,
+- **CPU is unusually high for this time of day**: a nightly backup at 3 am is
+  normal, the same load at 3 pm is not,
+- **when each problem began, and how long it lasted**.
+
+```
+nocturn agent unit | sudo tee /etc/systemd/system/nocturn-agent.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now nocturn-agent
+```
+
+After a few hours, `nocturn trends` shows how the machine has behaved, and
+`doctor`, `explain` and the dashboard include trend findings. Comparing with
+"this time of day" needs about three days of history; until then nocturn
+compares with everything it has recorded. The history contains numbers and
+program names only: no command lines, logs or file contents.
 
 ### The AI
 

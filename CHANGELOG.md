@@ -35,6 +35,10 @@ change behaviour.
 - Dashboard: Processes tab (sort, tree, kernel-thread filter, selection that follows the process) and Network tab (listeners, owners, exposure, risky open database ports).
 - Overview: pressure ("Waiting") line, a Disks panel with inode warnings, and a summary of processes, network and kernel events.
 - Demo: processes, ports, disks, pressure and a kernel OOM event, so the explanation cites evidence.
+- `nocturn agent`: a background recorder (`run`, `status`, `unit`) that keeps 14 days of readings in a local SQLite file, plus a systemd service file shipped in the packages.
+- Trend findings from the history: a filesystem predicted to fill, a process whose memory keeps growing, and CPU, memory, load or pressure that is unusual for this time of day.
+- `nocturn trends` and `nocturn incidents`, with `--json`.
+- Every detector threshold can now be set in the config file, including the new agent settings.
 
 ### Security
 

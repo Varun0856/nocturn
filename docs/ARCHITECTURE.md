@@ -17,16 +17,19 @@ machine ──► collectors ──► detector ──► findings
 
 ## Packages
 
-| Package                            | Job                                                                                                 |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `internal/safety`                  | Classifies a command as read, write, destructive or unknown. Unknown is the default.                |
-| `internal/engine`                  | The only place that runs anything not plainly read-only. Enforces classify → approve → audit → run. |
-| `internal/audit`                   | Append-only, hash-chained log, safe across processes (file lock).                                   |
-| `internal/collector`               | Reads system, Docker and systemd state. Its runner refuses anything not read-only.                  |
-| `internal/detector`                | Turns a snapshot into findings with plain rules.                                                    |
-| `internal/redact`                  | Masks secrets and strips control characters.                                                        |
-| `internal/llm`, `internal/advisor` | Talks to a local model; treats everything it receives and returns as untrusted.                     |
-| `internal/tui`, `cmd/nocturn`      | The dashboard and the command line.                                                                 |
+| Package                            | Job                                                                                                                                    |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `internal/safety`                  | Classifies a command as read, write, destructive or unknown. Unknown is the default.                                                   |
+| `internal/engine`                  | The only place that runs anything not plainly read-only. Enforces classify → approve → audit → run.                                    |
+| `internal/audit`                   | Append-only, hash-chained log, safe across processes (file lock).                                                                      |
+| `internal/collector`               | Reads system, Docker and systemd state. Its runner refuses anything not read-only.                                                     |
+| `internal/detector`                | Turns a snapshot into findings with plain rules.                                                                                       |
+| `internal/redact`                  | Masks secrets and strips control characters.                                                                                           |
+| `internal/llm`, `internal/advisor` | Talks to a local model; treats everything it receives and returns as untrusted.                                                        |
+| `internal/tui`, `cmd/nocturn`      | The dashboard and the command line.                                                                                                    |
+| `internal/store`                   | The history: a SQLite file (pure Go, no C compiler) holding readings, when each finding began and ended, and which agent is recording. |
+| `internal/trend`                   | The statistics: line fitting, "time until full", baselines for "this time of day", robust outlier scores.                              |
+| `internal/agent`                   | The recorder: samples the machine on an interval, stores readings, notes findings, removes old history.                                |
 
 ## Trust boundaries
 
@@ -55,6 +58,9 @@ machine ──► collectors ──► detector ──► findings
 | A command that hangs, or starts other programs    | Every command has a timeout and an output limit. Cancelling kills the whole process group, not only the first process.                                                                                                               |
 | Power loss or a crash while writing the audit log | An unfinished last line is saved to `audit.jsonl.recovered`, removed, and noted in the log. Repair only happens while holding the file lock, so another process's write in progress is never mistaken for a crash.                   |
 | Reading secrets in bulk                           | Recursive `grep` and raw devices (`/dev/sda`, `/dev/zero`, ...) need approval, as do well-known secret files.                                                                                                                        |
+| The history file leaking information              | It is created `0600`, holds numbers and program names only (never command lines, logs or file contents), and is pruned after the retention period.                                                                                   |
+| Two agents recording at once                      | The agent registers itself in the database with a heartbeat; a second one refuses to start while the first is alive.                                                                                                                 |
+| SQL injection through names                       | Every query is parameterised. Metric names are only ever values, never part of the query text.                                                                                                                                       |
 
 ## Known limitations
 
@@ -68,3 +74,5 @@ machine ──► collectors ──► detector ──► findings
   passed to a container, and counts as read-only.
 - Linux only. systemd and Docker are optional.
 - Removing the final entries of the audit log is not detected, and the log is not rotated. Both are planned.
+- Trend rules need history. Time-of-day comparison needs about three days; until then they compare against everything recorded, and with under half a day they say nothing.
+- The agent runs as root under the supplied service so it can see every process and the kernel log. It only reads, and can write only to its own state directory.
