@@ -7,6 +7,8 @@ change behaviour.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-21
+
 ### Added
 
 - Command classifier (read, write, destructive, unknown) that fails closed.
