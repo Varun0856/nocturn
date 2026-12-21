@@ -46,10 +46,20 @@ type Deps struct {
 	Retention time.Duration
 
 	// The rest are for tests and are optional.
-	Now  func() time.Time
-	Logf func(format string, args ...any)
-	PID  int
-	Wait func(ctx context.Context, d time.Duration) bool // waits d; false if ctx ended first
+	Now      func() time.Time
+	Logf     func(format string, args ...any)
+	PID      int
+	Wait     func(ctx context.Context, d time.Duration) bool // waits d; false if ctx ended first
+	OnSample func(Sample)
+}
+
+// Sample is the result of one round, for observers such as the metrics exporter.
+type Sample struct {
+	Time     time.Time
+	Metrics  map[string]float64
+	Findings []detector.Finding
+	Duration time.Duration
+	Err      error
 }
 
 // Agent records the machine's history.
@@ -130,18 +140,29 @@ func (a *Agent) Run(ctx context.Context) error {
 // Sample takes one round: record the readings, note what is wrong, and now
 // and then remove old history.
 func (a *Agent) Sample(ctx context.Context) error {
+	start := time.Now()
+	s, err := a.sample(ctx)
+	if a.d.OnSample != nil && (err != nil || !s.Time.IsZero()) {
+		s.Duration, s.Err = time.Since(start), err
+		a.d.OnSample(s)
+	}
+	return err
+}
+
+func (a *Agent) sample(ctx context.Context) (Sample, error) {
 	d := a.d
 	snap, cpu, hasCPU := d.Collect(ctx)
 	if ctx.Err() != nil {
-		return nil // being stopped; a half-finished look is not worth recording
+		return Sample{}, nil // being stopped; a half-finished look is not worth recording
 	}
 	now := d.Now()
+	metrics := Metrics(snap, cpu, hasCPU)
 
-	if err := d.Store.Append(now, Metrics(snap, cpu, hasCPU)); err != nil {
-		return err
+	if err := d.Store.Append(now, metrics); err != nil {
+		return Sample{}, err
 	}
 	if err := d.Store.Heartbeat(now); err != nil {
-		return err
+		return Sample{}, err
 	}
 
 	findings := d.Findings(snap, now)
@@ -150,20 +171,20 @@ func (a *Agent) Sample(ctx context.Context) error {
 		inputs[i] = store.FindingInput{ID: f.ID, Severity: int(f.Severity), Title: f.Title, Detail: f.Detail}
 	}
 	if err := d.Store.ObserveFindings(now, inputs); err != nil {
-		return err
+		return Sample{}, err
 	}
 
 	if now.Sub(a.lastPrune) >= pruneEvery {
 		removed, err := d.Store.Prune(now.Add(-d.Retention))
 		if err != nil {
-			return err
+			return Sample{}, err
 		}
 		a.lastPrune = now
 		if removed > 0 {
 			d.Logf("removed %d old readings", removed)
 		}
 	}
-	return nil
+	return Sample{Time: now, Metrics: metrics, Findings: findings}, nil
 }
 
 // Metrics turns a snapshot into the numbers that are recorded. Names say what

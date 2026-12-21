@@ -367,3 +367,32 @@ func TestRunGivesUpAfterRepeatedFailuresAndSaysItOnce(t *testing.T) {
 		t.Errorf("the same error was logged %d times, want once: %v", errorsLogged, h.logs)
 	}
 }
+
+func TestOnSampleIsToldAboutEveryRound(t *testing.T) {
+	h, a := newHarness(t)
+	var got []Sample
+	a.d.OnSample = func(s Sample) { got = append(got, s) }
+	h.findings = []detector.Finding{{ID: "disk", Severity: detector.Warning}}
+
+	if err := a.Sample(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Err != nil || got[0].Metrics["cpu.percent"] != 30 || len(got[0].Findings) != 1 || !got[0].Time.Equal(t0) {
+		t.Fatalf("got %+v", got)
+	}
+
+	h.db.Close()
+	if err := a.Sample(context.Background()); err == nil {
+		t.Fatal("expected a failure")
+	}
+	if len(got) != 2 || got[1].Err == nil {
+		t.Errorf("a failed round should be reported with its error: %+v", got)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	a.Sample(ctx)
+	if len(got) != 2 {
+		t.Error("a round cut short by stopping should not be reported")
+	}
+}

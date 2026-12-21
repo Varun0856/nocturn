@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"strings"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/Varun0856/nocturn/internal/collector"
 	"github.com/Varun0856/nocturn/internal/config"
 	"github.com/Varun0856/nocturn/internal/detector"
+	"github.com/Varun0856/nocturn/internal/prom"
 	"github.com/Varun0856/nocturn/internal/store"
 )
 
@@ -38,6 +40,7 @@ func agentRun(ctx context.Context, args []string, out io.Writer) error {
 	interval := fs.Duration("interval", 0, "how often to record (default: from the settings, 30s)")
 	retention := fs.String("retention", "", "how long to keep history, such as 14d")
 	dbPath := fs.String("db", "", "the history database (default: from the settings)")
+	listen := fs.String("metrics-listen", "", `serve Prometheus metrics here, such as "127.0.0.1:9477"`)
 	if done, err := parseFlags(fs, args, out, usageAgent); done || err != nil {
 		return err
 	}
@@ -62,6 +65,10 @@ func agentRun(ctx context.Context, args []string, out io.Writer) error {
 			return fmt.Errorf("--retention: %w", err)
 		}
 	}
+	addr := st.file.Agent.MetricsListen
+	if *listen != "" {
+		addr = *listen
+	}
 
 	db, err := store.Open(path)
 	if err != nil {
@@ -73,7 +80,10 @@ func agentRun(ctx context.Context, args []string, out io.Writer) error {
 	meter := newCPUMeter(collector.NewSystemCollector())
 	cfg := st.detector()
 
-	a, err := agent.New(agent.Deps{
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	deps := agent.Deps{
 		Collect: func(ctx context.Context) (collector.Snapshot, float64, bool) {
 			snap := collectors.Collect(ctx)
 			cpu, ok := meter.read()
@@ -87,12 +97,28 @@ func agentRun(ctx context.Context, args []string, out io.Writer) error {
 		Retention: keep,
 		// Standard error goes to the journal when this runs under systemd.
 		Logf: func(format string, args ...any) { fmt.Fprintf(os.Stderr, "agent: "+format+"\n", args...) },
-	})
+	}
+
+	if addr != "" {
+		ln, err := net.Listen("tcp", addr)
+		if err != nil {
+			return fmt.Errorf("metrics: %w", err)
+		}
+		exporter := prom.New(version, commit)
+		deps.OnSample = exporter.Observe
+		go func() { _ = prom.Serve(runCtx, ln, exporter.Handler()) }()
+		fmt.Fprintf(os.Stderr, "agent: metrics at http://%s/metrics\n", ln.Addr())
+		if host, _, _ := net.SplitHostPort(ln.Addr().String()); !net.ParseIP(host).IsLoopback() {
+			fmt.Fprintln(os.Stderr, "agent: warning: the metrics port has no authentication and is reachable from other machines")
+		}
+	}
+
+	a, err := agent.New(deps)
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(os.Stderr, "agent: history is in %s\n", path)
-	return a.Run(ctx)
+	return a.Run(runCtx)
 }
 
 func agentStatus(args []string, out io.Writer) error {

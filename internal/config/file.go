@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path"
 	"path/filepath"
@@ -82,9 +83,10 @@ type Ignore struct {
 
 // Agent holds settings for `nocturn agent`, which records history.
 type Agent struct {
-	Interval  string `toml:"interval"`  // how often to record; at least 5s
-	Retention string `toml:"retention"` // how long to keep history; at least 1h
-	Path      string `toml:"path"`      // the history database; empty means the state directory
+	Interval      string `toml:"interval"`       // how often to record; at least 5s
+	Retention     string `toml:"retention"`      // how long to keep history; at least 1h
+	Path          string `toml:"path"`           // the history database; empty means the state directory
+	MetricsListen string `toml:"metrics_listen"` // serve Prometheus metrics here, such as "127.0.0.1:9477"; empty means off
 }
 
 // LLMFile is the [llm] section: which local model to ask.
@@ -261,6 +263,11 @@ func (f File) Validate() error {
 	}
 	if d, err := ParseDuration(f.Agent.Retention); err != nil || d < minRetention {
 		add(`agent.retention must be a duration of at least 1h, such as "14d" (got %q)`, f.Agent.Retention)
+	}
+	if l := f.Agent.MetricsListen; l != "" {
+		if _, _, err := net.SplitHostPort(l); err != nil {
+			add(`agent.metrics_listen must look like "127.0.0.1:9477" (got %q)`, l)
+		}
 	}
 
 	for _, p := range f.Ignore.Containers {
@@ -439,6 +446,10 @@ interval = "30s"
 retention = "14d"
 # Where the history is kept. By default: metrics.db in the state directory.
 # path = "/var/lib/nocturn/metrics.db"
+# Serve Prometheus metrics at http://ADDRESS/metrics while the agent runs. Empty
+# (the default) opens no port. There is no authentication, so keep it on
+# 127.0.0.1 unless the network is trusted.
+# metrics_listen = "127.0.0.1:9477"
 
 [llm]
 # Needed for "nocturn explain" and the dashboard's "e" key. Use a model name

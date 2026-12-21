@@ -126,3 +126,21 @@ func TestTemplateMentionsEverySetting(t *testing.T) {
 		}
 	}
 }
+
+func TestMetricsListen(t *testing.T) {
+	if DefaultFile().Agent.MetricsListen != "" {
+		t.Error("no port should be opened by default")
+	}
+	f, err := Parse([]byte("[agent]\nmetrics_listen = \"127.0.0.1:9477\"\n"))
+	if err != nil || f.Agent.MetricsListen != "127.0.0.1:9477" {
+		t.Fatalf("%+v, %v", f.Agent, err)
+	}
+	for _, bad := range []string{"9477", "localhost", "http://x:1"} {
+		if _, err := Parse([]byte("[agent]\nmetrics_listen = \"" + bad + "\"\n")); err == nil || !strings.Contains(err.Error(), "metrics_listen") {
+			t.Errorf("%q: err = %v", bad, err)
+		}
+	}
+	if !strings.Contains(Template, "metrics_listen") {
+		t.Error("the template does not mention metrics_listen")
+	}
+}
