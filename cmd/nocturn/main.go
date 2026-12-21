@@ -106,6 +106,10 @@ func commandList() []command {
 			func(ctx context.Context, args []string, _ io.Reader, out io.Writer) error {
 				return investigateCommand(ctx, args, out)
 			}},
+		{"chat", "ask questions about this machine and follow up", usageChat,
+			func(ctx context.Context, args []string, in io.Reader, out io.Writer) error {
+				return chatCommand(ctx, args, in, out)
+			}},
 	}
 }
 

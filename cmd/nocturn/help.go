@@ -159,6 +159,7 @@ Options for run and status:
 Options for run:
   --interval 30s    how often to record (at least 5s)
   --retention 14d   how long to keep history (at least 1h)
+  --metrics-listen ADDR   serve Prometheus metrics at http://ADDR/metrics (default: off)
 Options for unit:
   --binary PATH     where nocturn is installed (default /usr/bin/nocturn)
 
@@ -220,6 +221,28 @@ needs your approval. Causes are rules applied to evidence, not proof.
 Options:
   --json   print machine-readable JSON
   --demo   investigate the pretend server of "nocturn demo"
+`
+
+const usageChat = `Usage: nocturn chat [--demo]
+
+Ask questions about this machine in plain language and follow up. The model can
+only use a fixed set of tools (findings, investigate, processes, network,
+disks, kernel, services, logs, history, check, propose_fix). Each result
+becomes numbered evidence (T1, T2, ...). Answers separate facts, each citing
+its evidence, from hypotheses and from what is not known. nocturn checks the
+citations itself and works out the confidence from how many kinds of evidence
+agree; the model's own claims are never taken on trust.
+
+The model cannot change the machine. It can suggest a fix, and you run it with
+/run P1, which shows the exact command and asks for your approval.
+
+Inside the chat: /evidence, /plans, /run P1, /clear, /help, /quit.
+
+Options:
+  --demo   chat about the pretend server of "nocturn demo", with a scripted
+           stand-in for the model (no model needed)
+
+The model comes from the [llm] settings, as for "nocturn explain".
 `
 
 func printHelp(out io.Writer) {

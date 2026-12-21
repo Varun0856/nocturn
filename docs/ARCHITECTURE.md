@@ -17,19 +17,23 @@ machine ──► collectors ──► detector ──► findings
 
 ## Packages
 
-| Package                            | Job                                                                                                                                    |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `internal/safety`                  | Classifies a command as read, write, destructive or unknown. Unknown is the default.                                                   |
-| `internal/engine`                  | The only place that runs anything not plainly read-only. Enforces classify → approve → audit → run.                                    |
-| `internal/audit`                   | Append-only, hash-chained log, safe across processes (file lock).                                                                      |
-| `internal/collector`               | Reads system, Docker and systemd state. Its runner refuses anything not read-only.                                                     |
-| `internal/detector`                | Turns a snapshot into findings with plain rules.                                                                                       |
-| `internal/redact`                  | Masks secrets and strips control characters.                                                                                           |
-| `internal/llm`, `internal/advisor` | Talks to a local model; treats everything it receives and returns as untrusted.                                                        |
-| `internal/tui`, `cmd/nocturn`      | The dashboard and the command line.                                                                                                    |
-| `internal/store`                   | The history: a SQLite file (pure Go, no C compiler) holding readings, when each finding began and ended, and which agent is recording. |
-| `internal/trend`                   | The statistics: line fitting, "time until full", baselines for "this time of day", robust outlier scores.                              |
-| `internal/agent`                   | The recorder: samples the machine on an interval, stores readings, notes findings, removes old history.                                |
+| Package                            | Job                                                                                                                                                             |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `internal/safety`                  | Classifies a command as read, write, destructive or unknown. Unknown is the default.                                                                            |
+| `internal/engine`                  | The only place that runs anything not plainly read-only. Enforces classify → approve → audit → run.                                                             |
+| `internal/audit`                   | Append-only, hash-chained log, safe across processes (file lock).                                                                                               |
+| `internal/collector`               | Reads system, Docker and systemd state. Its runner refuses anything not read-only.                                                                              |
+| `internal/detector`                | Turns a snapshot into findings with plain rules.                                                                                                                |
+| `internal/redact`                  | Masks secrets and strips control characters.                                                                                                                    |
+| `internal/llm`, `internal/advisor` | Talks to a local model; treats everything it receives and returns as untrusted.                                                                                 |
+| `internal/tui`, `cmd/nocturn`      | The dashboard and the command line.                                                                                                                             |
+| `internal/store`                   | The history: a SQLite file (pure Go, no C compiler) holding readings, when each finding began and ended, and which agent is recording.                          |
+| `internal/trend`                   | The statistics: line fitting, "time until full", baselines for "this time of day", robust outlier scores.                                                       |
+| `internal/agent`                   | The recorder: samples the machine on an interval, stores readings, notes findings, removes old history.                                                         |
+| `internal/investigate`             | Rules that correlate findings, processes, ports, the kernel log, logs and history into ranked likely causes, separating observed facts from hypotheses.         |
+| `internal/remediate`               | Fixes as typed actions. Commands are built by code and validated against a policy (unknown targets and protected services such as sshd and docker are refused). |
+| `internal/chat`                    | The conversation: a fixed set of read-only tools, numbered evidence, verified citations, confidence computed by code.                                           |
+| `internal/prom`                    | A hand-written Prometheus exporter for the agent, off by default.                                                                                               |
 
 ## Trust boundaries
 
@@ -61,6 +65,8 @@ machine ──► collectors ──► detector ──► findings
 | The history file leaking information              | It is created `0600`, holds numbers and program names only (never command lines, logs or file contents), and is pruned after the retention period.                                                                                   |
 | Two agents recording at once                      | The agent registers itself in the database with a heartbeat; a second one refuses to start while the first is alive.                                                                                                                 |
 | SQL injection through names                       | Every query is parameterised. Metric names are only ever values, never part of the query text.                                                                                                                                       |
+| The model inventing evidence in chat              | Answers must cite numbered tool results; nocturn verifies every citation exists, flags the ones that do not, and computes confidence itself from how many kinds of evidence back the verified facts.                                 |
+| A chat tool being abused to change the machine    | Tools only read. `check` refuses anything the classifier does not rate read-only; fixes are typed plans validated against a policy and run only by a person, through the approval engine.                                            |
 
 ## Known limitations
 

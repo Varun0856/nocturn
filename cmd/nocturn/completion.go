@@ -21,6 +21,7 @@ var completionWords = map[string][]string{
 	"trends":      {"--hours", "--json", "--db"},
 	"incidents":   {"--days", "--json", "--db"},
 	"investigate": {"--json", "--demo"},
+	"chat":        {"--demo"},
 }
 
 func completionCommand(args []string, out io.Writer) error {
