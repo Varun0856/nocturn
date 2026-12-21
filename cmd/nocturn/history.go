@@ -132,3 +132,11 @@ func (h *historySource) Incidents(since time.Time) ([]store.FindingRecord, bool)
 	records, err := db.Incidents(since, 200)
 	return records, err == nil
 }
+
+// Store returns the open history database, or nil if there is none. The
+// caller must not close it.
+func (h *historySource) Store() *store.Store {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.open()
+}

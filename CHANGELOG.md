@@ -41,6 +41,8 @@ change behaviour.
 - Every detector threshold can now be set in the config file, including the new agent settings.
 - `nocturn investigate`: works out likely causes by correlating findings, processes, ports, the kernel log, logs and history. Facts are kept apart from hypotheses, with confidence, what was not checked, read-only checks, and typed fix plans.
 - Fix plans are typed actions validated by a policy (unknown targets and protected services such as sshd and docker are refused); risk levels come from nocturn's own classifier.
+- `nocturn chat`: a conversation over a fixed set of read-only tools. Results are numbered evidence, answers must cite it and nocturn verifies the citations and computes confidence. Fixes are typed plans run with `/run` through the approval engine. `--demo` needs no model.
+- Prometheus metrics from the agent (`metrics_listen`, off by default), including self-monitoring counters; hand-written, no new dependency.
 
 ### Security
 
