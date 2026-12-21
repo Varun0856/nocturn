@@ -11,15 +11,16 @@ import (
 // the flags and subcommands the commands define; a test checks that every
 // name here is a real command.
 var completionWords = map[string][]string{
-	"status":     {"--json"},
-	"doctor":     {"--json", "--no-logs"},
-	"config":     {"path", "show", "init", "check"},
-	"audit":      {"verify"},
-	"completion": {"bash", "zsh", "fish"},
-	"version":    {"--long"},
-	"agent":      {"run", "status", "unit"},
-	"trends":     {"--hours", "--json", "--db"},
-	"incidents":  {"--days", "--json", "--db"},
+	"status":      {"--json"},
+	"doctor":      {"--json", "--no-logs"},
+	"config":      {"path", "show", "init", "check"},
+	"audit":       {"verify"},
+	"completion":  {"bash", "zsh", "fish"},
+	"version":     {"--long"},
+	"agent":       {"run", "status", "unit"},
+	"trends":      {"--hours", "--json", "--db"},
+	"incidents":   {"--days", "--json", "--db"},
+	"investigate": {"--json", "--demo"},
 }
 
 func completionCommand(args []string, out io.Writer) error {

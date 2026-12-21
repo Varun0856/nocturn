@@ -201,6 +201,27 @@ Options:
   --db FILE    the history database
 `
 
+const usageInvestigate = `Usage: nocturn investigate [--json] [--demo]
+
+Work out the likely cause behind the findings. It combines findings with
+processes, listening ports, kernel messages, logs and (with the agent) the
+history, and gives for each cause:
+
+  - what was observed, with where each fact came from
+  - how confident it is (how many independent sources agree)
+  - what could not be checked
+  - read-only commands that would settle it
+  - a possible fix with its risk, impact and how to undo it
+
+Fixes are only suggested: each one is checked against a safety policy (it will
+never suggest stopping sshd or docker, for example), and running one still
+needs your approval. Causes are rules applied to evidence, not proof.
+
+Options:
+  --json   print machine-readable JSON
+  --demo   investigate the pretend server of "nocturn demo"
+`
+
 func printHelp(out io.Writer) {
 	list := ""
 	for _, c := range commandList() {

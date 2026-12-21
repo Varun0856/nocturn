@@ -119,3 +119,16 @@ func printHistoryNote(out io.Writer, h *historySource) {
 		fmt.Fprintln(out, "tip: run the nocturn agent to also catch slow trends, such as a disk that is filling up (see: nocturn help agent)")
 	}
 }
+
+// Incidents returns the findings recorded since the given time, or false when
+// there is no history to read.
+func (h *historySource) Incidents(since time.Time) ([]store.FindingRecord, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	db := h.open()
+	if db == nil {
+		return nil, false
+	}
+	records, err := db.Incidents(since, 200)
+	return records, err == nil
+}
