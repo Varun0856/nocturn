@@ -39,6 +39,8 @@ change behaviour.
 - Trend findings from the history: a filesystem predicted to fill, a process whose memory keeps growing, and CPU, memory, load or pressure that is unusual for this time of day.
 - `nocturn trends` and `nocturn incidents`, with `--json`.
 - Every detector threshold can now be set in the config file, including the new agent settings.
+- `nocturn investigate`: works out likely causes by correlating findings, processes, ports, the kernel log, logs and history. Facts are kept apart from hypotheses, with confidence, what was not checked, read-only checks, and typed fix plans.
+- Fix plans are typed actions validated by a policy (unknown targets and protected services such as sshd and docker are refused); risk levels come from nocturn's own classifier.
 
 ### Security
 
